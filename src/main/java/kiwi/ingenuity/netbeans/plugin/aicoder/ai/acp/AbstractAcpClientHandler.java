@@ -32,6 +32,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListe
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 
 /**
  * Backend-neutral ACP client: the {@code session/request_permission} → {@link PermissionEvent}/
@@ -71,6 +72,11 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
     private final Predicate<String> ownSessionConfigFile;
     private final Predicate<String> readPolicy;
     private final Function<String, String> readRefusalReason;
+    /**
+     * Session-persistence write veto, taken from a {@link SessionFileScope} when one was supplied. Null when the caller
+     * passed a plain predicate: a mutation then keeps its diff review, so existing tests are unchanged.
+     */
+    private final Predicate<String> writeVeto;
     private final Predicate<String> steeringIsActiveCheck;
     private final String pluginSessionId;
     private final Map<String, String> toolKindByCallId = new ConcurrentHashMap<>();
@@ -105,6 +111,7 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
         // none, and then a read is put to the user exactly as before.
         this.readPolicy = ownSessionConfigFile instanceof SessionFileScope scope ? scope::isReadAllowed : null;
         this.readRefusalReason = ownSessionConfigFile instanceof SessionFileScope scope ? scope::refusalReason : null;
+        this.writeVeto = ownSessionConfigFile instanceof SessionFileScope scope ? scope::isWriteVetoed : null;
     }
 
     /**
@@ -116,16 +123,34 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
         private final Predicate<String> ownSessionConfigFile;
         private final Predicate<String> readAllowed;
         private final Function<String, String> refusalReason;
+        /**
+         * True when a write of the path is refused. Null means no write veto is wired, and a mutation keeps its diff
+         * review — the fail-open used by tests that only supply a read policy.
+         */
+        private final Predicate<String> writeVetoed;
 
         public SessionFileScope(Predicate<String> ownSessionConfigFile, Predicate<String> readAllowed) {
-            this(ownSessionConfigFile, readAllowed, null);
+            this(ownSessionConfigFile, readAllowed, null, null);
         }
 
         public SessionFileScope(Predicate<String> ownSessionConfigFile, Predicate<String> readAllowed,
                                 Function<String, String> refusalReason) {
+            this(ownSessionConfigFile, readAllowed, refusalReason, null);
+        }
+
+        public SessionFileScope(Predicate<String> ownSessionConfigFile, Predicate<String> readAllowed,
+                                Function<String, String> refusalReason, Predicate<String> writeVetoed) {
             this.ownSessionConfigFile = ownSessionConfigFile;
             this.readAllowed = readAllowed;
             this.refusalReason = refusalReason;
+            this.writeVetoed = writeVetoed;
+        }
+
+        /**
+         * Whether a write of {@code path} is refused by the session-persistence veto. False when no veto is wired.
+         */
+        public boolean isWriteVetoed(String path) {
+            return writeVetoed != null && writeVetoed.test(path);
         }
 
         /**
@@ -153,8 +178,8 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
     }
 
     /**
-     * The file policy for one plugin session, resolved against the live shared MCP server on every call. Both halves
-     * defer to {@link McpHookServer} rather than restating a rule:
+     * The file policy for one plugin session, resolved against the live shared MCP server on every call. Each part
+     * defers to {@link McpHookServer} rather than restating a rule:
      * <ul>
      * <li>own tree — {@link McpHookServer#isOwnSessionConfigFile}, the helper {@code WriteFile}, {@code ApplyEdit},
      * {@code SaveFile} and the Claude/Pi hook use. False when the server is down or the session unregistered: an
@@ -163,6 +188,8 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
      * of the instance method {@code GetFileContentTool.handle} calls to decide whether to serve a file. Calling that
      * same method is what makes a native read and a {@code GetFileContent} read obey one policy by construction. It is
      * false for a null server or session, so it fails toward denial rather than approval.</li>
+     * <li>write — {@link McpHookServer#isWriteVetoed}, the session-persistence veto only. A null server is not a veto,
+     * so a native write whose server cannot be seen still reaches review.</li>
      * </ul>
      * Needs the PLUGIN session id (the one the MCP server registered), not the agent's own ACP session id, which is why
      * the process manager that knows it supplies this.
@@ -175,7 +202,9 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
                 },
                 path -> McpHookServer.isFileAccessible(server.get(), pluginSessionId, path),
                 // The refusal text GetFileContentTool.handle returns for the same path, from the same method.
-                path -> McpHookServer.fileAccessDeniedMessage(server.get(), pluginSessionId, path));
+                path -> McpHookServer.fileAccessDeniedMessage(server.get(), pluginSessionId, path),
+                // Persistence writes only. A null server is not a veto: isWriteVetoed leaves that write to review.
+                path -> McpHookServer.isWriteVetoed(server.get(), path));
     }
 
     /**
@@ -598,6 +627,34 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
     }
 
     /**
+     * The first path a mutation must not write, or null when nothing is vetoed. No veto wired, or no paths, means null
+     * so the request keeps its review. A veto that throws fails closed: the mutation is denied rather than offered to
+     * Auto-Accept.
+     */
+    private String firstVetoedWritePath(JsonObject toolCall) {
+        Predicate<String> veto = writeVeto;
+        if (veto == null) {
+            return null;
+        }
+        List<String> paths = extractAllPermissionPaths(toolCall);
+        if (paths.isEmpty()) {
+            return null;
+        }
+        try {
+            for (String path : paths) {
+                if (veto.test(path)) {
+                    return path;
+                }
+            }
+            return null;
+        }
+        catch (RuntimeException e) {
+            log.log(Level.FINE, "write-veto check failed; denying the mutation", e);
+            return paths.get(0);
+        }
+    }
+
+    /**
      * The read-scope decision for a request that is confidently a read, or null when it could not be made (no read
      * policy wired, no paths, or the policy failed), in which case the caller falls back to asking. Every path the
      * request names must pass; one that GetFileContent would refuse refuses the whole request.
@@ -831,18 +888,34 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
      * user's OTHER MCP server could easily have one of our tools' bare names too (e.g. {@code "othersrv__ApplyEdit"}),
      * and treating that as ours would exempt a foreign tool from steering.
      */
-    private static boolean matchesOurTool(String candidate) {
+    private boolean matchesOurTool(String candidate) {
         if (candidate == null || candidate.isBlank()) {
             return false;
         }
         if (OUR_MCP_TOOL_NAMES.contains(candidate)) {
             return true;
         }
-        if (!candidate.startsWith(GROK_SERVER_PREFIX)) {
+        if (candidate.startsWith(GROK_SERVER_PREFIX)
+                && McpToolEnum.of(candidate.substring(GROK_SERVER_PREFIX.length())) != null) {
+            return true;
+        }
+        return matchesExternalTool(candidate, ExternalToolCatalog.wireNamesFor(SessionRegistry.get(pluginSessionId)));
+    }
+
+    /**
+     * True when {@code candidate} is one of the given external wire names under one of the two prefixes our own tools
+     * get. The bare wire name never matches: another MCP server could use the same name.
+     */
+    static boolean matchesExternalTool(String candidate, Set<String> externalWireNames) {
+        if (candidate == null || externalWireNames == null) {
             return false;
         }
-        String bareName = candidate.substring(GROK_SERVER_PREFIX.length());
-        return McpToolEnum.of(bareName) != null;
+        for (String wire : externalWireNames) {
+            if (candidate.equals(McpToolEnum.mcpQualifiedName(wire)) || candidate.equals(GROK_SERVER_PREFIX + wire)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String firstStringField(JsonObject obj, String... keys) {
@@ -867,6 +940,10 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
      * {@link #isExemptFromSteering}, and still falls through to the normal diff panel / confirm dialog.</li>
      * <li>{@code execute} — a shell command. There is no diff to render, so this raises {@link ConfirmEvent} (yes/no),
      * not {@link PermissionEvent}.</li>
+     * <li>a mutation ({@link #isMutationRequest}) that names any path {@link McpHookServer#isWriteVetoed} refuses —
+     * answered {@code reject} with no event, before own-tree auto-allow and before the diff panel, so Auto-Accept
+     * cannot approve it. Every path from {@link #extractAllPermissionPaths} is checked. No veto wired means the
+     * mutation keeps its review.</li>
      * <li>a request that is CONFIDENTLY a read ({@link #isConfidentRead}) — a policy decision, made with no event and
      * nothing shown: allowed if {@code GetFileContent} would be allowed to read every path it names, refused (a clean
      * {@code reject} reply) if not. Undecidable — no policy wired, no paths, or the policy failing — falls through to
@@ -920,6 +997,20 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
                         new Object[]{backendDisplayName(), displayText});
             }
             return raiseConfirmAndReply("Execute", displayText, null, null, true, optionIds);
+        }
+
+        if (isMutationRequest(kind, toolCall)) {
+            String vetoedPath = firstVetoedWritePath(toolCall);
+            if (vetoedPath != null) {
+                String refusal = refusalMessage(vetoedPath);
+                recordRefusal(vetoedPath, refusal);
+                if (PluginSettings.isDebugJson()) {
+                    log.log(Level.INFO, "{0} mutation request: path={1} toolCall.kind={2} -> denied by the "
+                            + "session-persistence write veto, no prompt{3}", new Object[]{backendDisplayName(),
+                                vetoedPath, kind, refusal == null ? "" : ". Reason: " + refusal});
+                }
+                return CompletableFuture.completedFuture(selectedResult(optionIds.rejectId()));
+            }
         }
 
         if (filePath != null && isConfidentRead(kind, toolCall)) {

@@ -1,0 +1,14 @@
+{
+  "aicoderTools": 1,
+  "id": "more",
+  "displayName": "More",
+  "description": "Reads more.",
+  "tools": [
+    {
+      "name": "ReadMore",
+      "description": "Reads more.",
+      "kind": "read",
+      "parameters": []
+    }
+  ]
+}

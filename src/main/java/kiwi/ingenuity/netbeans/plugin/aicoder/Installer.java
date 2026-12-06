@@ -20,6 +20,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFileRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.build.BuildQueue;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.build.SessionBuildNotifier;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.SessionPickerOperations;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.TemplatePanel;
 import org.openide.modules.ModuleInstall;
@@ -103,6 +104,12 @@ public class Installer extends ModuleInstall {
     public void restored() {
         LOG.log(Level.INFO, StringConst.PLUGIN_NAME + " plugin v{0} activated. Use Tools > AI Coder to open the panel.", VERSION);
         BuildQueue.getInstance().setCompletionListener(new SessionBuildNotifier());
+        try {
+            ExternalToolRegistry.getDefault().start();
+        }
+        catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not start the external MCP tool registry at startup", e);
+        }
         // Ollama (Local) is deprecated; enabling it lasts for this IDE run only.
         try {
             PluginSettings.clearAiEnabled(AiTypeEnum.OLLAMA_LOCAL);

@@ -2,7 +2,10 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.process.server;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +47,7 @@ import org.netbeans.api.project.ui.OpenProjects;
  * but conflating them (treating history.json as if it lived under the exempted tree, or the exempted tree as if it were
  * audit data) is precisely the premise error this class exists to make impossible to repeat silently.
  */
-class SessionFileScopeRegistry {
+public class SessionFileScopeRegistry {
 
     private static final Logger LOG = Logger.getLogger(SessionFileScopeRegistry.class.getName());
 
@@ -80,6 +83,15 @@ class SessionFileScopeRegistry {
         return filePath != null && !filePath.isBlank() && pathOrNull(filePath) == null;
     }
 
+    /**
+     * True when a non-blank path cannot be resolved to a physical location at all (see {@link #resolveRealPath}). Such
+     * a path is denied outright, so it is never judged by its name alone.
+     */
+    private static boolean isUnresolvable(String filePath) {
+        Path requested = pathOrNull(filePath);
+        return requested != null && resolveRealPath(requested) == null;
+    }
+
     private static Path pathOrNull(String filePath) {
         try {
             return Path.of(filePath);
@@ -89,28 +101,123 @@ class SessionFileScopeRegistry {
         }
     }
 
+    /**
+     * Longest chain of symbolic links followed before a path is treated as unresolvable.
+     */
+    private static final int MAX_SYMLINK_DEPTH = 40;
+
+    /**
+     * The physical location {@code p} resolves to, or null when that cannot be known. Every caller must treat null as a
+     * denial: a path that cannot be resolved is never assumed to be inside a project or outside the protected trees.
+     * <p>
+     * A path that does not exist yet resolves through its deepest existing ancestor, so a new file is judged by where
+     * its directory really is. A dangling symbolic link is followed to its target, so a link pointing out of the
+     * project is judged by that target rather than by its name. A symbolic loop, a chain deeper than
+     * {@link #MAX_SYMLINK_DEPTH}, or any failure other than a missing file (permission denied, for example) yields
+     * null. A regular file standing where a directory is expected is judged like a missing path, through the file
+     * itself.
+     */
     private static Path resolveRealPath(Path p) {
+        return resolveRealPath(p, 0);
+    }
+
+    private static Path resolveRealPath(Path p, int depth) {
+        if (depth > MAX_SYMLINK_DEPTH) {
+            return null;
+        }
         try {
             return p.toRealPath();
         }
+        catch (NoSuchFileException e) {
+            if (Files.isSymbolicLink(p)) {
+                return resolveDanglingLink(p, depth);
+            }
+            return resolveMissing(p.toAbsolutePath(), depth);
+        }
         catch (IOException e) {
-            // Path may not exist yet (e.g. WriteFile creating a new file).
-            // Resolve the deepest existing ancestor so symlinked paths still
-            // match the registered project dirs, then re-append the tail.
-            Path abs = p.toAbsolutePath().normalize();
-            Path tail = abs.getFileName();
-            Path parent = abs.getParent();
-            while (parent != null) {
-                try {
-                    return parent.toRealPath().resolve(tail);
+            return resolveBeneathRegularFile(p);
+        }
+    }
+
+    /**
+     * Resolves a path that cannot be read because one of its ancestors is a regular file, such as {@code file/child}.
+     * The path can never exist, so it is judged like a missing path: through the physical location of the deepest
+     * existing ancestor, which must be a regular file. Any other failure (an ancestor that is a directory, a symbolic
+     * link or a dangling link, a loop, permission denied) yields null, so the caller denies the path.
+     */
+    private static Path resolveBeneathRegularFile(Path p) {
+        Path tail = null;
+        Path current = p.toAbsolutePath();
+        while (current != null) {
+            if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isRegularFile(current, LinkOption.NOFOLLOW_LINKS)) {
+                    return null;
                 }
-                catch (IOException ex) {
-                    tail = parent.getFileName().resolve(tail);
-                    parent = parent.getParent();
+                try {
+                    Path real = current.toRealPath();
+                    return (tail == null ? real : real.resolve(tail)).normalize();
+                }
+                catch (IOException e) {
+                    return null;
                 }
             }
-            return abs;
+            Path name = current.getFileName();
+            if (name == null) {
+                return null;
+            }
+            tail = tail == null ? name : name.resolve(tail);
+            current = current.getParent();
         }
+        return null;
+    }
+
+    /**
+     * Follows a symbolic link whose target does not exist. A relative target is resolved against the link's own
+     * directory.
+     */
+    private static Path resolveDanglingLink(Path link, int depth) {
+        try {
+            Path absolute = link.toAbsolutePath();
+            Path target = Files.readSymbolicLink(absolute);
+            Path parent = absolute.getParent();
+            Path resolved = parent == null ? target : parent.resolve(target);
+            return resolveRealPath(resolved, depth + 1);
+        }
+        catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolves a path that does not exist, through its deepest existing ancestor, with the missing tail appended again.
+     * Resolving symlinks before collapsing '..' matters: lexical normalization first can turn a path through a symlink
+     * into a different filesystem target. An ancestor that is itself a dangling link is followed, so a missing file
+     * under such a link cannot escape the scope check.
+     */
+    private static Path resolveMissing(Path abs, int depth) {
+        Path tail = abs.getFileName();
+        Path parent = abs.getParent();
+        while (parent != null) {
+            try {
+                return parent.toRealPath().resolve(tail).normalize();
+            }
+            catch (NoSuchFileException ex) {
+                if (Files.isSymbolicLink(parent)) {
+                    Path target = resolveDanglingLink(parent, depth);
+                    return target == null ? null : target.resolve(tail).normalize();
+                }
+                Path name = parent.getFileName();
+                if (name == null) {
+                    return null;
+                }
+                tail = name.resolve(tail);
+                parent = parent.getParent();
+            }
+            catch (IOException ex) {
+                return null;
+            }
+        }
+        return abs.normalize();
     }
 
     private record SessionScope(AiTypeEnum aiType, List<File> projectDirs, boolean restrictToProjectFiles) {
@@ -155,7 +262,8 @@ class SessionFileScopeRegistry {
         if (projectDirs != null) {
             for (File dir : projectDirs) {
                 asGiven.add(dir.getPath());
-                asReal.add(resolveRealPath(dir.toPath()).toString());
+                Path real = resolveRealPath(dir.toPath());
+                asReal.add(real == null ? "<unresolvable>" : real.toString());
             }
         }
         LOG.log(Level.INFO,
@@ -192,6 +300,11 @@ class SessionFileScopeRegistry {
         // not there yet (Path.of succeeds for a not-yet-existing path), so this can never
         // block a WriteFile destination or a Copy/MoveFile target.
         if (isMalformedPath(filePath)) {
+            return false;
+        }
+        // Fail closed: a path that cannot be resolved (a symlink loop, or a link too deep to follow) is never allowed,
+        // whatever its name or the session's restrict setting says.
+        if (isUnresolvable(filePath)) {
             return false;
         }
         // Self-heal BEFORE consulting the maps below: a session with no scope entry at
@@ -343,6 +456,9 @@ class SessionFileScopeRegistry {
             }
             Path baseDir = resolveRealPath(SessionPersistenceManager.defaultBaseDir());
             Path resolvedFile = resolveRealPath(requested);
+            if (baseDir == null || resolvedFile == null) {
+                return null;
+            }
             return resolvedFile.startsWith(baseDir) ? baseDir.relativize(resolvedFile) : null;
         }
         catch (Exception e) {
@@ -420,10 +536,53 @@ class SessionFileScopeRegistry {
             return false;
         }
         Path resolvedFile = resolveRealPath(requested);
+        if (resolvedFile == null) {
+            return false;
+        }
         return dirs.stream().anyMatch(d -> {
             Path dir = resolveRealPath(d.toPath());
-            return resolvedFile.equals(dir) || resolvedFile.startsWith(dir);
+            return dir != null && (resolvedFile.equals(dir) || resolvedFile.startsWith(dir));
         });
+    }
+
+    /**
+     * The real path of {@code path}, resolved exactly as the scope checks resolve it, so a path handed to another party
+     * names the same file a check approved. Null for a null or blank string, a string the platform cannot represent, or
+     * a path that cannot be resolved (a symbolic loop, or a link that cannot be followed).
+     */
+    public static Path realPathOrNull(String path) {
+        if (path == null || path.isBlank()) {
+            return null;
+        }
+        Path requested = pathOrNull(path);
+        return requested == null ? null : resolveRealPath(requested.toAbsolutePath());
+    }
+
+    /**
+     * True when the session is restricted to its project files. False when the session has no registered scope.
+     */
+    public boolean restrictsToProjectFiles(String sessionId) {
+        SessionScope scope = sessionId == null ? null : sessionScopes.get(sessionId);
+        return scope != null && scope.restrictToProjectFiles();
+    }
+
+    /**
+     * The session's registered project roots as real paths. A root that cannot be resolved is left out. Empty when the
+     * session has no registered scope.
+     */
+    public List<String> projectRoots(String sessionId) {
+        SessionScope scope = sessionId == null ? null : sessionScopes.get(sessionId);
+        if (scope == null || scope.projectDirs() == null) {
+            return List.of();
+        }
+        List<String> roots = new ArrayList<>();
+        for (File dir : scope.projectDirs()) {
+            Path real = resolveRealPath(dir.toPath().toAbsolutePath());
+            if (real != null) {
+                roots.add(real.toString());
+            }
+        }
+        return roots;
     }
 
     boolean isUnderAnyOpenProject(String filePath) {
@@ -435,9 +594,12 @@ class SessionFileScopeRegistry {
             return false;
         }
         Path f = resolveRealPath(requested);
+        if (f == null) {
+            return false;
+        }
         for (Project p : OpenProjects.getDefault().getOpenProjects()) {
             Path d = resolveRealPath(Path.of(p.getProjectDirectory().getPath()));
-            if (f.equals(d) || f.startsWith(d)) {
+            if (d != null && (f.equals(d) || f.startsWith(d))) {
                 return true;
             }
         }
@@ -468,6 +630,9 @@ class SessionFileScopeRegistry {
             }
             Path resolvedDir = resolveRealPath(sessionDir);
             Path resolvedFile = resolveRealPath(requested);
+            if (resolvedDir == null || resolvedFile == null) {
+                return false;
+            }
             return resolvedFile.equals(resolvedDir) || resolvedFile.startsWith(resolvedDir);
         }
         catch (IOException e) {

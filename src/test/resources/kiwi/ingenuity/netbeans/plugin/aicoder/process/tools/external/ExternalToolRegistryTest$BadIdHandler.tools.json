@@ -1,0 +1,14 @@
+{
+  "aicoderTools": 1,
+  "id": "notes",
+  "displayName": "Notes",
+  "description": "Reads notes.",
+  "tools": [
+    {
+      "name": "ReadOther",
+      "description": "Reads a note.",
+      "kind": "read",
+      "parameters": []
+    }
+  ]
+}

@@ -15,10 +15,10 @@ public class ReformatFileTool extends AbstractFileTool {
 
     public ReformatFileTool() {
         super(McpSectionEnum.UI_SOURCE,
-                McpToolEnum.REFORMAT_FILE.toolName(),
-                "Reformats the specified file using the project's code-style settings, then saves it. Does not open an editor tab.",
-                "" + McpToolEnum.REFORMAT_FILE.toolName() + " -> INSTEAD OF manual formatting - applies project code style to a file",
-                "" + McpToolEnum.REFORMAT_FILE.toolName() + " - applies project code style to a file");
+              McpToolEnum.REFORMAT_FILE.toolName(),
+              "Reformats the specified file using the project's code-style settings, then saves it. Does not open an editor tab.",
+              "" + McpToolEnum.REFORMAT_FILE.toolName() + " -> INSTEAD OF manual formatting - applies project code style to a file",
+              "" + McpToolEnum.REFORMAT_FILE.toolName() + " - applies project code style to a file");
     }
 
     @Override
@@ -32,7 +32,7 @@ public class ReformatFileTool extends AbstractFileTool {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
@@ -40,6 +40,6 @@ public class ReformatFileTool extends AbstractFileTool {
             return RefactoringProvider.reformatFile(fp);
         }
         return McpToolInvoker.withFileMutation(session.getId(), Set.of(fp),
-                () -> RefactoringProvider.reformatFile(fp));
+                                               () -> RefactoringProvider.reformatFile(fp));
     }
 }

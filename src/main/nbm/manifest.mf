@@ -3,4 +3,5 @@ OpenIDE-Module-Localizing-Bundle: kiwi/ingenuity/netbeans/plugin/aicoder/Bundle.
 OpenIDE-Module-Eager: true
 OpenIDE-Module-Layer: kiwi/ingenuity/netbeans/plugin/aicoder/layer.xml
 OpenIDE-Module-Install: kiwi/ingenuity/netbeans/plugin/aicoder/Installer.class
+OpenIDE-Module-Provides: kiwi.ingenuity.aicoder.mcptools.v1
 

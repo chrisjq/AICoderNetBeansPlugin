@@ -66,4 +66,9 @@
             </file>
         </folder>
     </folder>
+    <folder name="AiCoder">
+        <folder name="McpTools">
+            <folder name="v1"/>
+        </folder>
+    </folder>
 </filesystem>

@@ -42,7 +42,7 @@ public class InlineVariableTool implements McpToolInterface {
         JsonObject tool = new JsonObject();
         tool.addProperty(ToolSchemaKeyEnum.NAME.key(), McpToolEnum.INLINE_VARIABLE.toolName());
         tool.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Inlines a variable: replaces all usages with its initializer expression and removes the declaration.");
+                         "Inlines a variable: replaces all usages with its initializer expression and removes the declaration.");
         JsonObject schema = new JsonObject();
         schema.addProperty(ToolSchemaKeyEnum.TYPE.key(), "object");
         JsonObject props = new JsonObject();
@@ -73,11 +73,11 @@ public class InlineVariableTool implements McpToolInterface {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
         return RefactoringProvider.inlineVariable(fp, args.intOr(InlineVariableParamEnum.LINE.key(), 0),
-                args.bool(InlineVariableParamEnum.COMMIT_WITH_WARNING.key()));
+                                                  args.bool(InlineVariableParamEnum.COMMIT_WITH_WARNING.key()));
     }
 }

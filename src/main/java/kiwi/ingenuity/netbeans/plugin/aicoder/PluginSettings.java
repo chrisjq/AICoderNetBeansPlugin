@@ -4,6 +4,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolApprovals;
 import org.openide.util.NbPreferences;
 
 public final class PluginSettings {
@@ -59,9 +60,52 @@ public final class PluginSettings {
         return prefs().get(key.key(), key.defaultString());
     }
 
+    /**
+     * Listens for changes on the plugin settings node.
+     */
+    public static void addPreferenceChangeListener(java.util.prefs.PreferenceChangeListener listener) {
+        prefs().addPreferenceChangeListener(listener);
+    }
+
+    /**
+     * Stops listening for changes on the plugin settings node.
+     */
+    public static void removePreferenceChangeListener(java.util.prefs.PreferenceChangeListener listener) {
+        prefs().removePreferenceChangeListener(listener);
+    }
+
     // The legacy session-default keys are @Deprecated in PluginSettingsKeyEnum. The accessors below are their sanctioned
     // readers (AiSessionSettings.effective*(), LegacyToolGroups, template seeding), so each carries a narrow
     // @SuppressWarnings("deprecation") instead of the whole class doing so.
+    /**
+     * Global switch for external MCP tools contributed by other NetBeans plugins. Off by default.
+     */
+    public static boolean isAllowExternalMcpTools() {
+        return getBoolean(PluginSettingsKeyEnum.ALLOW_EXTERNAL_MCP_TOOLS);
+    }
+
+    /**
+     * Global switch for external MCP tools contributed by other NetBeans plugins.
+     */
+    public static void setAllowExternalMcpTools(boolean v) {
+        prefs().putBoolean(PluginSettingsKeyEnum.ALLOW_EXTERNAL_MCP_TOOLS.key(), v);
+    }
+
+    /**
+     * IDE-wide approvals for external MCP tool modules.
+     */
+    public static ExternalToolApprovals getExternalToolApprovals() {
+        return ExternalToolApprovals.parse(getString(PluginSettingsKeyEnum.EXTERNAL_TOOL_APPROVALS));
+    }
+
+    /**
+     * Stores IDE-wide approvals for external MCP tool modules. Only the Options panel's store() may call this.
+     */
+    public static void setExternalToolApprovals(ExternalToolApprovals approvals) {
+        ExternalToolApprovals value = approvals == null ? ExternalToolApprovals.EMPTY : approvals;
+        prefs().put(PluginSettingsKeyEnum.EXTERNAL_TOOL_APPROVALS.key(), value.toJson());
+    }
+
     /**
      * Legacy fallback only: read for existing sessions' unset values and when seeding the Default config/MCP templates.
      * New sessions take this from the Default config template (Decision 11).

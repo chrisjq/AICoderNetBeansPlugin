@@ -18,12 +18,12 @@ public class FixImportsTool extends AbstractFileTool {
 
     public FixImportsTool() {
         super(McpSectionEnum.UI_SOURCE,
-                McpToolEnum.FIX_IMPORTS.toolName(),
-                "Adds missing imports for unresolved types and saves the file, without opening a dialog. "
-                + "Set pickBest to also import a name that is still ambiguous. "
-                + "Does not remove unused imports; OrganiseImports does that.",
-                McpToolEnum.FIX_IMPORTS.toolName() + " -> INSTEAD OF manual import editing - adds missing imports headlessly and never opens a dialog; does not remove unused imports",
-                McpToolEnum.FIX_IMPORTS.toolName() + " - adds missing imports headlessly and never opens a dialog; does not remove unused imports");
+              McpToolEnum.FIX_IMPORTS.toolName(),
+              "Adds missing imports for unresolved types and saves the file, without opening a dialog. "
+              + "Set pickBest to also import a name that is still ambiguous. "
+              + "Does not remove unused imports; OrganiseImports does that.",
+              McpToolEnum.FIX_IMPORTS.toolName() + " -> INSTEAD OF manual import editing - adds missing imports headlessly and never opens a dialog; does not remove unused imports",
+              McpToolEnum.FIX_IMPORTS.toolName() + " - adds missing imports headlessly and never opens a dialog; does not remove unused imports");
     }
 
     @Override
@@ -34,7 +34,7 @@ public class FixImportsTool extends AbstractFileTool {
         JsonObject pickBest = new JsonObject();
         pickBest.addProperty(ToolSchemaKeyEnum.TYPE.key(), "boolean");
         pickBest.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Also import a name that is still ambiguous, choosing the top-ranked candidate; ties are left unimported. Default false.");
+                             "Also import a name that is still ambiguous, choosing the top-ranked candidate; ties are left unimported. Default false.");
         props.add(FixImportsParamEnum.PICK_BEST.key(), pickBest);
         return tool;
     }
@@ -50,7 +50,7 @@ public class FixImportsTool extends AbstractFileTool {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
@@ -63,6 +63,6 @@ public class FixImportsTool extends AbstractFileTool {
             return RefactoringProvider.fixImports(fp, pickBest);
         }
         return McpToolInvoker.withFileMutation(session.getId(), Set.of(fp),
-                () -> RefactoringProvider.fixImports(fp, pickBest));
+                                               () -> RefactoringProvider.fixImports(fp, pickBest));
     }
 }

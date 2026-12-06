@@ -45,9 +45,9 @@ public class MoveClassTool implements McpToolInterface {
         JsonObject tool = new JsonObject();
         tool.addProperty(ToolSchemaKeyEnum.NAME.key(), McpToolEnum.MOVE_CLASS.toolName());
         tool.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Moves one or more Java classes to a different package, updating the package declaration and all imports project-wide; routes through the Accept/Reject diff panel. "
-                + "Exactly one of " + MoveClassParamEnum.FILE_PATH.key() + " or " + MoveClassParamEnum.FILE_PATHS.key() + " is required; "
-                + MoveClassParamEnum.LINE.key() + " (single-file only) moves just that class, otherwise the whole file moves.");
+                         "Moves one or more Java classes to a different package, updating the package declaration and all imports project-wide; routes through the Accept/Reject diff panel. "
+                         + "Exactly one of " + MoveClassParamEnum.FILE_PATH.key() + " or " + MoveClassParamEnum.FILE_PATHS.key() + " is required; "
+                         + MoveClassParamEnum.LINE.key() + " (single-file only) moves just that class, otherwise the whole file moves.");
         JsonObject schema = new JsonObject();
         schema.addProperty(ToolSchemaKeyEnum.TYPE.key(), "object");
         JsonObject props = new JsonObject();
@@ -95,8 +95,8 @@ public class MoveClassTool implements McpToolInterface {
         boolean hasMulti = fpsArr != null;
         if (hasSingle == hasMulti) {
             throw new McpArgumentException(-32602, "Exactly one of " + MoveClassParamEnum.FILE_PATH.key()
-                                                   + " and " + MoveClassParamEnum.FILE_PATHS.key()
-                                                   + " is required — supplying both or neither is not allowed.");
+                                           + " and " + MoveClassParamEnum.FILE_PATHS.key()
+                                           + " is required — supplying both or neither is not allowed.");
         }
 
         boolean commitWithWarning = args.bool(MoveClassParamEnum.COMMIT_WITH_WARNING.key());
@@ -105,40 +105,40 @@ public class MoveClassTool implements McpToolInterface {
         if (hasSingle) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
             return RefactoringProvider.moveClass(fp, args.intOr(MoveClassParamEnum.LINE.key(), 0),
-                    args.require(MoveClassParamEnum.TARGET_PACKAGE.key()), targetProjectPath, commitWithWarning);
+                                                 args.require(MoveClassParamEnum.TARGET_PACKAGE.key()), targetProjectPath, commitWithWarning);
         }
 
         if (args.has(MoveClassParamEnum.LINE.key())) {
             throw new McpArgumentException(-32602, MoveClassParamEnum.LINE.key()
-                                                   + " cannot be used with " + MoveClassParamEnum.FILE_PATHS.key()
-                                                   + " — a line number cannot identify a class across several files.");
+                                           + " cannot be used with " + MoveClassParamEnum.FILE_PATHS.key()
+                                           + " — a line number cannot identify a class across several files.");
         }
         List<String> paths = new ArrayList<>();
         for (int index = 0; index < fpsArr.size(); index++) {
             JsonElement element = fpsArr.get(index);
             if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()
-                || element.getAsString().isBlank()) {
+                    || element.getAsString().isBlank()) {
                 throw new McpArgumentException(-32602, MoveClassParamEnum.FILE_PATHS.key() + "[" + index
-                                                       + "] must be a non-blank string path; received " + element);
+                                               + "] must be a non-blank string path; received " + element);
             }
             paths.add(element.getAsString());
         }
         if (paths.isEmpty()) {
             throw new McpArgumentException(-32602, MoveClassParamEnum.FILE_PATHS.key()
-                                                   + " must contain at least one non-null string path");
+                                           + " must contain at least one non-null string path");
         }
         McpHookServer server = McpServerRegistry.getServer();
         String sessionId = session.getId();
         for (String path : paths) {
-            if (!McpHookServer.isFileAccessible(server, sessionId, path)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, path)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, path);
             }
         }
         return RefactoringProvider.moveClasses(paths, args.require(MoveClassParamEnum.TARGET_PACKAGE.key()),
-                targetProjectPath, commitWithWarning);
+                                               targetProjectPath, commitWithWarning);
     }
 }

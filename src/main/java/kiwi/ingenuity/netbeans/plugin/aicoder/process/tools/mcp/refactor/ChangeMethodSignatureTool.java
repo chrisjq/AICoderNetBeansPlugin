@@ -37,7 +37,7 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
                 // with no way to tell which entry was dropped. Rejecting reports exactly which entry was malformed and
                 // matches how the other malformed-entry cases below are handled.
                 throw new McpArgumentException(-32602,
-                        "parameters[" + i + "]: each entry must be an object, got: " + paramEl);
+                                               "parameters[" + i + "]: each entry must be an object, got: " + paramEl);
             }
             JsonObject p = paramEl.getAsJsonObject();
             String origIdxKey = ChangeMethodSignatureParamEnum.ORIGINAL_INDEX.key();
@@ -54,12 +54,12 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
                               ? p.get(defaultKey).getAsString() : null;
             if (origIdx == -1 && (pName == null || pType == null)) {
                 throw new McpArgumentException(-32602,
-                        "parameters[" + i + "]: new parameters (originalIndex=-1) require both name and type");
+                                               "parameters[" + i + "]: new parameters (originalIndex=-1) require both name and type");
             }
             if (origIdx == -1 && pDefault == null) {
                 throw new McpArgumentException(-32602,
-                        "parameters[" + i + "]: new parameters (originalIndex=-1) require defaultValue — "
-                        + "it is inserted at every existing call site");
+                                               "parameters[" + i + "]: new parameters (originalIndex=-1) require defaultValue — "
+                                               + "it is inserted at every existing call site");
             }
             // Carry whatever was supplied, even if only one of name/type is present. The four-arg constructor takes
             // nulls for the fields the caller omitted, and RefactoringProvider.mergeParameterInfos restores each null
@@ -94,8 +94,8 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
         JsonObject tool = new JsonObject();
         tool.addProperty(ToolSchemaKeyEnum.NAME.key(), McpToolEnum.CHANGE_METHOD_SIGNATURE.toolName());
         tool.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Changes a method's parameters, name, or return type (or adds an overload) and updates all call sites. "
-                + ChangeMethodSignatureParamEnum.PARAMETERS.key() + " is the complete desired list, or [] to remove them all.");
+                         "Changes a method's parameters, name, or return type (or adds an overload) and updates all call sites. "
+                         + ChangeMethodSignatureParamEnum.PARAMETERS.key() + " is the complete desired list, or [] to remove them all.");
         JsonObject schema = new JsonObject();
         schema.addProperty(ToolSchemaKeyEnum.TYPE.key(), "object");
         JsonObject props = new JsonObject();
@@ -103,8 +103,8 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
         JsonObject paramsArr = new JsonObject();
         paramsArr.addProperty(ToolSchemaKeyEnum.TYPE.key(), "array");
         paramsArr.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "The complete desired parameter list. Omit to keep existing params, or [] to remove every parameter. "
-                + "Example: [{\"originalIndex\":0},{\"originalIndex\":1,\"name\":\"newName\"},{\"originalIndex\":-1,\"name\":\"extra\",\"type\":\"String\",\"defaultValue\":\"\\\"\\\"\"}]");
+                              "The complete desired parameter list. Omit to keep existing params, or [] to remove every parameter. "
+                              + "Example: [{\"originalIndex\":0},{\"originalIndex\":1,\"name\":\"newName\"},{\"originalIndex\":-1,\"name\":\"extra\",\"type\":\"String\",\"defaultValue\":\"\\\"\\\"\"}]");
         JsonObject paramItem = new JsonObject();
         paramItem.addProperty(ToolSchemaKeyEnum.TYPE.key(), "object");
         JsonObject paramProps = new JsonObject();
@@ -119,13 +119,13 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
         JsonObject origIdx = new JsonObject();
         origIdx.addProperty(ToolSchemaKeyEnum.TYPE.key(), "integer");
         origIdx.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "0-based index in the original method; -1 for a new parameter. Default: this param's position in the array.");
+                            "0-based index in the original method; -1 for a new parameter. Default: this param's position in the array.");
         paramProps.add(ChangeMethodSignatureParamEnum.ORIGINAL_INDEX.key(), origIdx);
         JsonObject defProp = new JsonObject();
         defProp.addProperty(ToolSchemaKeyEnum.TYPE.key(), "string");
         defProp.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Value inserted at existing call sites for new params (e.g. null, 0). "
-                + "Required when " + ChangeMethodSignatureParamEnum.ORIGINAL_INDEX.key() + " is -1.");
+                            "Value inserted at existing call sites for new params (e.g. null, 0). "
+                            + "Required when " + ChangeMethodSignatureParamEnum.ORIGINAL_INDEX.key() + " is -1.");
         paramProps.add(ChangeMethodSignatureParamEnum.DEFAULT_VALUE.key(), defProp);
         paramItem.add(ToolSchemaKeyEnum.PROPERTIES.key(), paramProps);
         paramsArr.add(ToolSchemaKeyEnum.ITEMS.key(), paramItem);
@@ -173,7 +173,7 @@ public class ChangeMethodSignatureTool implements McpToolInterface {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }

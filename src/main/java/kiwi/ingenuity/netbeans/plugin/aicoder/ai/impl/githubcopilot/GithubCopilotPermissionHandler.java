@@ -3,6 +3,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
@@ -16,7 +17,9 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot.sdk.CopilotP
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot.sdk.CopilotPermissionRequest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.SessionRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 
 /**
@@ -30,6 +33,7 @@ class GithubCopilotPermissionHandler implements CopilotPermissionGate {
 
     private final AiProcessEventListener listener;
     private final String sessionId;
+    private final Supplier<McpHookServer> mcpServer;
     private volatile CompletableFuture<PermissionDecision> pendingPermission;
     /**
      * Set by {@link #close} when the session this handler gates is gone. A request that still reaches it (the old SDK
@@ -39,8 +43,18 @@ class GithubCopilotPermissionHandler implements CopilotPermissionGate {
     private volatile boolean closed;
 
     GithubCopilotPermissionHandler(AiProcessEventListener listener, String sessionId) {
+        this(listener, sessionId, McpServerRegistry::getServer);
+    }
+
+    /**
+     * @param mcpServer the server whose {@link McpHookServer#isWriteVetoed} decides a native write. Production uses the
+     * shared registry. A null supplier is treated as no server, which does not veto.
+     */
+    GithubCopilotPermissionHandler(AiProcessEventListener listener, String sessionId,
+                                   Supplier<McpHookServer> mcpServer) {
         this.listener = listener;
         this.sessionId = sessionId;
+        this.mcpServer = mcpServer != null ? mcpServer : () -> null;
     }
 
     @Override
@@ -67,6 +81,14 @@ class GithubCopilotPermissionHandler implements CopilotPermissionGate {
             return CompletableFuture.completedFuture(CopilotPermissionDecision.approveOnce());
         }
         String displayText = GithubCopilotPermissionPolicy.describeRequest(kind, extensionData);
+        if (category == GithubCopilotPermissionPolicy.Category.WRITE) {
+            String vetoedPath = vetoedWritePath(extensionData);
+            if (vetoedPath != null) {
+                McpHookServer server = mcpServer.get();
+                return CompletableFuture.completedFuture(CopilotPermissionDecision.reject(
+                        McpHookServer.fileAccessDeniedMessage(server, sessionId, vetoedPath)));
+            }
+        }
         if (category == GithubCopilotPermissionPolicy.Category.INTERNAL
                 || category == GithubCopilotPermissionPolicy.Category.UNKNOWN) {
             McpHookServerUtil.logMcpSteeringRefusal("copilot",
@@ -121,6 +143,22 @@ class GithubCopilotPermissionHandler implements CopilotPermissionGate {
             pendingPermission = null;
             pf.completeExceptionally(new CancellationException("turn cancelled"));
         }
+    }
+
+    /**
+     * The {@code fileName} of a native write when it is inside the session-persistence tree, or null when this request
+     * names no such path. A write with no {@code fileName} is not denied here: Copilot's permission request has no
+     * other path field, and a path-less write still goes to the confirm prompt.
+     */
+    private String vetoedWritePath(Map<String, Object> extensionData) {
+        if (extensionData == null) {
+            return null;
+        }
+        Object fileName = extensionData.get(GithubCopilotJsonKeyEnum.FILE_NAME.key());
+        if (!(fileName instanceof String path) || path.isBlank()) {
+            return null;
+        }
+        return McpHookServer.isWriteVetoed(mcpServer.get(), path) ? path : null;
     }
 
     private boolean steeringIsActive() {

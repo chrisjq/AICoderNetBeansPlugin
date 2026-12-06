@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
@@ -40,7 +41,9 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.events.CodexTokenUsa
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.SessionRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.providers.netbeans.RefactoringProvider;
 
@@ -173,6 +176,31 @@ class CodexAppServerHandler implements CodexNotificationListener, CodexServerReq
         }
         JsonObject c = changes.get(0).getAsJsonObject();
         return c.has(CodexJsonKeyEnum.PATH.key()) && c.get(CodexJsonKeyEnum.PATH.key()).isJsonPrimitive() ? c.get(CodexJsonKeyEnum.PATH.key()).getAsString() : null;
+    }
+
+    /**
+     * The first change whose path the session-persistence write veto refuses, or null when every path may be reviewed.
+     * Checked on every entry, so one safe path cannot carry a persistence path into Auto-Accept.
+     */
+    private String vetoedPersistencePath(JsonArray changes) {
+        if (changes == null) {
+            return null;
+        }
+        McpHookServer server = mcpServer.get();
+        for (JsonElement element : changes) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            JsonObject change = element.getAsJsonObject();
+            if (!change.has(CodexJsonKeyEnum.PATH.key()) || !change.get(CodexJsonKeyEnum.PATH.key()).isJsonPrimitive()) {
+                continue;
+            }
+            String path = change.get(CodexJsonKeyEnum.PATH.key()).getAsString();
+            if (McpHookServer.isWriteVetoed(server, path)) {
+                return path;
+            }
+        }
+        return null;
     }
 
     /**
@@ -501,11 +529,22 @@ class CodexAppServerHandler implements CodexNotificationListener, CodexServerReq
      * access the session's settings.
      */
     private final String sessionId;
+    private final Supplier<McpHookServer> mcpServer;
 
     CodexAppServerHandler(String sessionId, AiProcessEventListener listener, Runnable disconnectCallback) {
+        this(sessionId, listener, disconnectCallback, McpServerRegistry::getServer);
+    }
+
+    /**
+     * @param mcpServer the server whose {@link McpHookServer#isWriteVetoed} decides a file change. Production uses the
+     * shared registry. A null supplier does not veto, so a write whose server cannot be seen still reaches review.
+     */
+    CodexAppServerHandler(String sessionId, AiProcessEventListener listener, Runnable disconnectCallback,
+                          Supplier<McpHookServer> mcpServer) {
         this.sessionId = sessionId;
         this.listener = listener;
         this.disconnectCallback = disconnectCallback;
+        this.mcpServer = mcpServer != null ? mcpServer : () -> null;
     }
 
     /**
@@ -841,6 +880,14 @@ class CodexAppServerHandler implements CodexNotificationListener, CodexServerReq
                     "Codex requested a file change this review cannot display, so nothing was applied. "
                     + unsupported));
             return CompletableFuture.failedFuture(new UnsupportedOperationException(unsupported));
+        }
+        String vetoedPath = vetoedPersistencePath(changes);
+        if (vetoedPath != null) {
+            String message = McpHookServer.fileAccessDeniedMessage(mcpServer.get(), sessionId, vetoedPath);
+            LOG.log(Level.INFO, "codex fileChange approval refused by the session-persistence write veto: {0}", message);
+            listener.onAiProcessEvent(new SystemNotificationEvent(
+                    "Codex requested a write the session-persistence veto refuses, so nothing was applied. " + message));
+            return CompletableFuture.failedFuture(new UnsupportedOperationException(message));
         }
         // MCP steering: auto-deny file changes when steering is enabled
         if (isMcpSteeringEnabled()) {

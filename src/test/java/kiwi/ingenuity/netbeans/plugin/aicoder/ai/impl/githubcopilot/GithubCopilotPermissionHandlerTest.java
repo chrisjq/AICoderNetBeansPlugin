@@ -1,5 +1,6 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +22,11 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.SessionRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
+import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.SessionPersistenceManager;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -548,5 +551,63 @@ class GithubCopilotPermissionHandlerTest {
 
         assertFalse(next.isDone(), "the next request must wait on the user again");
         assertInstanceOf(ConfirmEvent.class, raised.get(raised.size() - 1));
+    }
+
+    /**
+     * apply_patch arrives as kind {@code "write"} with {@code fileName} inside extensionData. With steering off that
+     * used to reach ConfirmEvent, which Auto-Accept can allow. A persistence path must be rejected first, and the
+     * feedback must be the shared access-denied text. A write with no fileName, and a write of an ordinary file, still
+     * ask.
+     */
+    @Test
+    void writeOfSessionsJsonIsDeniedEvenIfTheConfirmWouldBeAllowed() throws Exception {
+        Path sessions = SessionPersistenceManager.defaultBaseDir().resolve("sessions.json");
+        McpHookServer server = new McpHookServer(0);
+        AtomicReference<AiProcessEvent> raised = new AtomicReference<>();
+        GithubCopilotPermissionHandler handler = new GithubCopilotPermissionHandler(event -> {
+            raised.set(event);
+            if (event instanceof ConfirmEvent confirm) {
+                confirm.response().complete(PermissionDecision.allowed());
+            }
+        }, "copilot-write-veto", () -> server);
+
+        CopilotPermissionDecision decision = handler.decide(new CopilotPermissionRequest("write", "call-1",
+                                                                                         Map.of("intention", "Create file", "fileName", sessions.toString(), "diff", ""))).get();
+
+        CopilotPermissionDecision.Reject rejected = assertInstanceOf(CopilotPermissionDecision.Reject.class, decision);
+        assertEquals(McpHookServer.fileAccessDeniedMessage(server, "copilot-write-veto", sessions.toString()),
+                     rejected.feedback());
+        assertNull(raised.get(), "a vetoed write must not reach the confirm Auto-Accept would allow");
+    }
+
+    @Test
+    void writeOfAProjectFileStillAsksWhenTheServerIsWired() throws Exception {
+        McpHookServer server = new McpHookServer(0);
+        AtomicReference<AiProcessEvent> raised = new AtomicReference<>();
+        GithubCopilotPermissionHandler handler = new GithubCopilotPermissionHandler(raised::set,
+                                                                                    "copilot-write-veto", () -> server);
+
+        CompletableFuture<CopilotPermissionDecision> future = handler.decide(new CopilotPermissionRequest(
+                "write", "call-1",
+                Map.of("intention", "Create file", "fileName", "/tmp/copilot-write-veto/Foo.java", "diff", "")));
+
+        assertFalse(future.isDone(), "an ordinary file must still wait on the user");
+        ConfirmEvent confirm = assertInstanceOf(ConfirmEvent.class, raised.get());
+        confirm.response().complete(PermissionDecision.allowed());
+        assertInstanceOf(CopilotPermissionDecision.ApproveOnce.class, future.get());
+    }
+
+    @Test
+    void writeWithIntentionAndDiffButNoFileNameStillAsks() {
+        McpHookServer server = new McpHookServer(0);
+        AtomicReference<AiProcessEvent> raised = new AtomicReference<>();
+        GithubCopilotPermissionHandler handler = new GithubCopilotPermissionHandler(raised::set,
+                                                                                    "copilot-write-veto", () -> server);
+
+        CompletableFuture<CopilotPermissionDecision> future = handler.decide(new CopilotPermissionRequest(
+                "write", "call-1", Map.of("intention", "Create file", "diff", "")));
+
+        assertFalse(future.isDone(), "a write that names no path cannot be vetoed and must still ask");
+        assertInstanceOf(ConfirmEvent.class, raised.get());
     }
 }

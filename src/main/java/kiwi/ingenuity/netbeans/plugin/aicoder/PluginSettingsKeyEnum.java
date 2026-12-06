@@ -200,6 +200,14 @@ public enum PluginSettingsKeyEnum {
     @Deprecated
     DATABASE_ROW_LIMIT("ai.session.databaseRowLimit", 25),
     /**
+     * Global switch for external MCP tools contributed by other NetBeans plugins. Off by default.
+     */
+    ALLOW_EXTERNAL_MCP_TOOLS("ai.session.allowExternalMcpTools", false),
+    /**
+     * IDE-wide approvals for external MCP tool modules, stored as JSON. Only the Options panel writes this.
+     */
+    EXTERNAL_TOOL_APPROVALS("ai.externalMcpToolApprovals", ""),
+    /**
      * Legacy fallback only: read for existing sessions' unset values and when seeding the Default config/MCP templates.
      * New sessions take this from the Default config template (Decision 11).
      */

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE filesystem PUBLIC "-//NetBeans//DTD Filesystem 1.2//EN" "https://www.netbeans.org/dtds/filesystem-1_2.dtd">
+<filesystem>
+    <folder name="AiCoder">
+        <folder name="McpTools">
+            <folder name="v1">
+                <folder name="notes">
+                    <file name="handler.instance">
+                        <attr name="instanceClass" stringvalue="kiwi.ingenuity.aicoder.sample.mcptools.NotesTools"/>
+                    </file>
+                </folder>
+            </folder>
+        </folder>
+    </folder>
+</filesystem>

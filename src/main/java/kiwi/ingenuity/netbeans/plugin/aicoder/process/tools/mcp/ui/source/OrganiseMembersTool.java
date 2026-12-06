@@ -15,10 +15,10 @@ public class OrganiseMembersTool extends AbstractFileTool {
 
     public OrganiseMembersTool() {
         super(McpSectionEnum.UI_SOURCE,
-                McpToolEnum.ORGANISE_MEMBERS.toolName(),
-                "Organises class members by configured member order in the user's editor, then saves the file.",
-                McpToolEnum.ORGANISE_MEMBERS.toolName() + " -> INSTEAD OF manual member reordering - sorts class members by configured order",
-                McpToolEnum.ORGANISE_MEMBERS.toolName() + " - sorts class members by configured order");
+              McpToolEnum.ORGANISE_MEMBERS.toolName(),
+              "Organises class members by configured member order in the user's editor, then saves the file.",
+              McpToolEnum.ORGANISE_MEMBERS.toolName() + " -> INSTEAD OF manual member reordering - sorts class members by configured order",
+              McpToolEnum.ORGANISE_MEMBERS.toolName() + " - sorts class members by configured order");
     }
 
     @Override
@@ -32,7 +32,7 @@ public class OrganiseMembersTool extends AbstractFileTool {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
@@ -40,6 +40,6 @@ public class OrganiseMembersTool extends AbstractFileTool {
             return RefactoringProvider.organiseMembers(fp);
         }
         return McpToolInvoker.withFileMutation(session.getId(), Set.of(fp),
-                () -> RefactoringProvider.organiseMembers(fp));
+                                               () -> RefactoringProvider.organiseMembers(fp));
     }
 }

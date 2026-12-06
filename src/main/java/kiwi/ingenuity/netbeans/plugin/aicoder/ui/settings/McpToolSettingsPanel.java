@@ -1,6 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -14,6 +15,9 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiPredicate;
@@ -21,12 +25,15 @@ import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.AccessControlLabelEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.DatabaseAccessOptionEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.FeatureEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
@@ -36,6 +43,10 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAcce
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.DialogPlacement;
 import org.openide.util.RequestProcessor;
@@ -83,6 +94,14 @@ public final class McpToolSettingsPanel extends JPanel {
     private JPanel idleWatcherHolder;
     private final List<ActionListener> changeListeners = new ArrayList<>();
     private boolean refreshing;
+    private final Map<String, JCheckBox> externalBoxes = new TreeMap<>();
+    private final JPanel externalRows = new JPanel();
+    private final JPanel externalPanel = new JPanel(new BorderLayout(0, 4));
+    /**
+     * Stored external ids that no box offers right now (their plugin is not approved, or the feature is off). They are
+     * kept on save, so opening and saving the dialog never drops them.
+     */
+    private Set<String> externalIdsNotShown = Set.of();
 
     public McpToolSettingsPanel() {
         setBorder(BorderFactory.createTitledBorder("MCP Tools"));
@@ -117,6 +136,12 @@ public final class McpToolSettingsPanel extends JPanel {
                 addFull(row++, categoryPanel);
             }
         }
+
+        externalRows.setLayout(new BoxLayout(externalRows, BoxLayout.Y_AXIS));
+        externalPanel.setBorder(BorderFactory.createTitledBorder("External plugins"));
+        externalPanel.add(externalRows, BorderLayout.CENTER);
+        externalPanel.setVisible(false);
+        addFull(row, externalPanel);
 
         peerMessaging.addChangeListener(e -> fireChange());
         idleWatcher.addChangeListener(e -> fireChange());
@@ -154,6 +179,7 @@ public final class McpToolSettingsPanel extends JPanel {
             git.setOptionSelected(option, settings.effectiveAllowGitAccessOption(option));
         }
         clipboardBox.setSelected(settings.effectiveEnableClipboardAccess());
+        refreshExternalGroup(settings);
         updateConfigSettingsVisibility();
     }
 
@@ -180,6 +206,68 @@ public final class McpToolSettingsPanel extends JPanel {
     boolean isCategoryVisible(McpToolCategoryEnum category) {
         JPanel panel = categoryPanels.get(category);
         return panel != null && panel.isVisible();
+    }
+
+    /**
+     * The external registration ids this session may use: the ticked boxes, plus the stored ids no box offers, so that
+     * saving never drops them.
+     */
+    public Set<String> selectedExternalRegistrationIds() {
+        Set<String> ids = new TreeSet<>(externalIdsNotShown);
+        for (Map.Entry<String, JCheckBox> entry : externalBoxes.entrySet()) {
+            if (entry.getValue().isSelected()) {
+                ids.add(entry.getKey());
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * Rebuilds the External plugins section from the approved registrations. The section is shown only when the feature
+     * and the global switch are both on, and it has at least one approved, valid registration to offer.
+     */
+    private void refreshExternalGroup(AiSessionSettings settings) {
+        Set<String> stored = settings.getEnabledExternalRegistrationIds();
+        externalRows.removeAll();
+        externalBoxes.clear();
+        externalIdsNotShown = new TreeSet<>(stored);
+        if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled() && PluginSettings.isAllowExternalMcpTools()) {
+            ExternalToolRegistry registry = ExternalToolRegistry.getDefault();
+            List<ExternalRegistrationSnapshot> approved = new ArrayList<>();
+            for (ExternalModuleSnapshot module : registry.snapshot().modules()) {
+                if (registry.statusOf(module) != ExternalModuleStatus.APPROVED) {
+                    continue;
+                }
+                for (ExternalRegistrationSnapshot registration : module.registrations()) {
+                    if (registration.valid()) {
+                        approved.add(registration);
+                    }
+                }
+            }
+            approved.sort(Comparator.comparing(ExternalRegistrationSnapshot::id));
+            for (ExternalRegistrationSnapshot registration : approved) {
+                if (externalBoxes.containsKey(registration.id())) {
+                    continue;
+                }
+                JCheckBox box = new JCheckBox(registration.displayName(), stored.contains(registration.id()));
+                box.addActionListener(e -> {
+                    if (!refreshing) {
+                        fireChange();
+                    }
+                });
+                externalBoxes.put(registration.id(), box);
+                externalIdsNotShown.remove(registration.id());
+                JLabel idLabel = new JLabel(registration.id());
+                idLabel.setForeground(Color.GRAY);
+                JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+                row.add(box);
+                row.add(idLabel);
+                externalRows.add(row);
+            }
+        }
+        externalPanel.setVisible(!externalBoxes.isEmpty());
+        revalidate();
+        repaint();
     }
 
     public McpToolConfig selectedConfig() {

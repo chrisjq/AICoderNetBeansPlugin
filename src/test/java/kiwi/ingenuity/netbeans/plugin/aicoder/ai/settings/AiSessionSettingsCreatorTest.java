@@ -1,6 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings;
 
 import com.google.gson.JsonObject;
+import java.util.Set;
 import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
 import static org.junit.jupiter.api.Assertions.*;
@@ -170,6 +171,22 @@ class AiSessionSettingsCreatorTest {
 
         assertEquals(original.mcpToolConfig(), loaded.mcpToolConfig());
         assertTrue(cfg.has("mcpToolConfig"));
+    }
+
+    @Test
+    void externalRegistrationIdsRoundTripAndDefaultToEmpty() {
+        assertTrue(new AiSessionSettings().getEnabledExternalRegistrationIds().isEmpty());
+
+        AiSessionSettings original = new AiSessionSettings();
+        original.setEnabledExternalRegistrationIds(Set.of("zeta.lookup", "alpha.lookup"));
+        JsonObject cfg = new JsonObject();
+        original.populateJsonObject(cfg);
+
+        AiSessionSettings loaded = baseCreator().create();
+        baseCreator().update(loaded, cfg);
+
+        assertEquals(Set.of("alpha.lookup", "zeta.lookup"), loaded.getEnabledExternalRegistrationIds());
+        assertTrue(cfg.has("externalMcpTools"));
     }
 
     @Test

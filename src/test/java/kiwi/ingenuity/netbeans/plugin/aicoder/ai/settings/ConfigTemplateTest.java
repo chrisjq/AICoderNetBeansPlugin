@@ -39,6 +39,25 @@ class ConfigTemplateTest {
     }
 
     @Test
+    void templateCarriesTheEnabledExternalRegistrations() {
+        AiSessionSettings settings = new AiSessionSettings();
+        settings.setEnabledExternalRegistrationIds(Set.of("demo.lookup"));
+
+        ConfigTemplate template = ConfigTemplate.create("external", settings);
+        assertEquals(Set.of("demo.lookup"), template.settings().getEnabledExternalRegistrationIds());
+
+        AiSessionSettings session = new AiSessionSettings();
+        session.copyFrom(template.settings());
+        assertEquals(Set.of("demo.lookup"), session.getEnabledExternalRegistrationIds());
+    }
+
+    @Test
+    void externalRegistrationIdsAreEmptyByDefaultOnTemplates() {
+        assertTrue(ConfigTemplate.create("plain", new AiSessionSettings()).settings()
+                .getEnabledExternalRegistrationIds().isEmpty());
+    }
+
+    @Test
     void createDefaultIsNamedDefault() {
         ConfigTemplate template = ConfigTemplate.createDefault(new AiSessionSettings());
 

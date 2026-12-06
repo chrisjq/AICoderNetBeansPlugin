@@ -5,9 +5,13 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.AbstractMcpBridge;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolPropertyEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpToolInvoker;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolResult;
 
@@ -33,7 +37,7 @@ public final class OpenAiCompatibleMcpBridge extends AbstractMcpBridge {
     protected McpToolResult executeToolResult(String toolName, JsonObject argsWithAuth) {
         McpToolEnum tool = McpToolEnum.of(toolName);
         if (tool == null) {
-            return McpToolResult.text("Error: unknown tool: " + toolName);
+            return externalResult(toolName, argsWithAuth);
         }
         if (session == null) {
             return McpToolResult.text("Error: OpenAI Compatible session not bound");
@@ -51,5 +55,22 @@ public final class OpenAiCompatibleMcpBridge extends AbstractMcpBridge {
         catch (McpArgumentException ex) {
             return McpToolResult.text("Error: " + ex.getMessage());
         }
+    }
+
+    /**
+     * An external tool, found and run only through {@link ExternalToolCatalog}, which applies every gate. The session
+     * credentials are removed first: an external handler never receives them.
+     */
+    private McpToolResult externalResult(String toolName, JsonObject argsWithAuth) {
+        if (session == null || ExternalToolCatalog.find(session, toolName) == null) {
+            return McpToolResult.text("Error: unknown tool: " + toolName);
+        }
+        McpHookServer server = McpServerRegistry.getServer();
+        if (server == null) {
+            return McpToolResult.text("Error: the plugin MCP server is not running");
+        }
+        argsWithAuth.remove(McpToolPropertyEnum.SESSION_ID.key());
+        argsWithAuth.remove(McpToolPropertyEnum.SECRET_KEY.key());
+        return McpToolResult.text(ExternalToolCatalog.call(server, session, toolName, argsWithAuth));
     }
 }

@@ -9,8 +9,6 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -41,8 +39,6 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFile;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFileDirEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFileRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.TimeoutEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolSchemas;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolRequestArguments;
@@ -67,21 +63,7 @@ public class WebRequestTool implements McpToolInterface {
     static final long MAX_SPOOL_BYTES = 50L * 1024 * 1024;
 
     private static URI parseUri(String url) throws McpArgumentException {
-        try {
-            URI uri = new URI(url);
-            String scheme = uri.getScheme();
-            if (scheme == null) {
-                throw new McpArgumentException(-32602, "url must include http:// or https://");
-            }
-            String normalised = scheme.toLowerCase(Locale.ROOT);
-            if (!"http".equals(normalised) && !"https".equals(normalised)) {
-                throw new McpArgumentException(-32602, "Only http:// and https:// URLs are supported");
-            }
-            return uri;
-        }
-        catch (URISyntaxException e) {
-            throw new McpArgumentException(-32602, "Invalid URL: " + e.getMessage());
-        }
+        return UrlAccessPolicy.parseUrl(url);
     }
 
     /**
@@ -99,51 +81,14 @@ public class WebRequestTool implements McpToolInterface {
      */
     static void validateDestination(URI uri, Set<WebRequestAccessOptionEnum> permitted)
             throws McpArgumentException {
-        String host = uri.getHost();
-        if (host == null || host.isBlank()) {
-            throw new McpArgumentException(-32602, "URL must include a host");
+        String denial = UrlAccessPolicy.denialOrNull(uri, permitted);
+        if (denial != null) {
+            throw new McpArgumentException(-32602, denial);
         }
-        InetAddress[] addresses;
-        try {
-            addresses = InetAddress.getAllByName(host);
-        }
-        catch (UnknownHostException e) {
-            throw new McpArgumentException(-32602, "Cannot resolve host: " + host);
-        }
-        if (addresses.length == 0) {
-            throw new McpArgumentException(-32602, "Cannot resolve host: " + host);
-        }
-        for (InetAddress address : addresses) {
-            BlockedAddressCategoryEnum category = BlockedAddressCategoryEnum.classify(address);
-            if (category == null) {
-                continue;
-            }
-            WebRequestAccessOptionEnum option = category.governingOption();
-            if (option != null && permitted.contains(option)) {
-                continue;
-            }
-            throw new McpArgumentException(-32602, refusalMessage(category, host, address));
-        }
-    }
-
-    private static String refusalMessage(BlockedAddressCategoryEnum category, String host,
-                                         InetAddress address) {
-        StringBuilder message = new StringBuilder(category.label())
-                .append(" refused: ").append(host).append(" resolves to ")
-                .append(address.getHostAddress()).append(".");
-        WebRequestAccessOptionEnum option = category.governingOption();
-        if (option == null) {
-            message.append(" No setting permits this address class.");
-        }
-        else {
-            message.append(" Enable \"").append(option.label().displayLabel())
-                    .append("\" in this session's settings to permit it.");
-        }
-        return message.toString();
     }
 
     static boolean isBlockedAddress(InetAddress address) {
-        return BlockedAddressCategoryEnum.classify(address) != null;
+        return UrlAccessPolicy.isBlockedAddress(address);
     }
 
     private static String normaliseMethod(String method) throws McpArgumentException {
@@ -699,7 +644,7 @@ public class WebRequestTool implements McpToolInterface {
 
     @Override
     public String handle(ToolRequestArguments args, AbstractAiSession session) throws McpArgumentException {
-        String refusal = McpToolAccess.refusalMessage(session.getSettings(), McpToolGroupEnum.WEB);
+        String refusal = UrlAccessPolicy.accessDenialOrNull(session.getSettings());
         if (refusal != null) {
             throw new McpArgumentException(-32602, refusal);
         }
@@ -707,14 +652,7 @@ public class WebRequestTool implements McpToolInterface {
         String method = normaliseMethod(args.str(WebRequestParamEnum.METHOD.key()));
         JsonObject headers = args.object(WebRequestParamEnum.HEADERS.key());
         String body = args.str(WebRequestParamEnum.BODY.key());
-        Set<WebRequestAccessOptionEnum> permitted = EnumSet.noneOf(WebRequestAccessOptionEnum.class);
-        for (WebRequestAccessOptionEnum option
-             : new WebRequestAccessOptionEnum[]{WebRequestAccessOptionEnum.LOCALHOST,
-                    WebRequestAccessOptionEnum.PRIVATE_NETWORKS}) {
-            if (session.getSettings().effectiveAllowWebRequestAccess(option)) {
-                permitted.add(option);
-            }
-        }
+        Set<WebRequestAccessOptionEnum> permitted = UrlAccessPolicy.permittedOptions(session.getSettings());
         validateAccess(session, method, headers, body);
         validateDestination(uri, permitted);
         int timeoutSeconds = args.intOr(WebRequestParamEnum.TIMEOUT_SECONDS.key(),

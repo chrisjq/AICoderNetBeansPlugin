@@ -39,6 +39,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListe
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.TimeoutEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.utils.JsonUtils;
 import kiwi.ingenuity.netbeans.plugin.aicoder.utils.StatusMessageUtil;
 
@@ -448,6 +449,21 @@ public class ClaudeAiProcessManager extends AiProcessManager {
         }
     }
 
+    /**
+     * The enabled external tools as {@code --allowedTools} names, each under the same MCP server prefix the built-in
+     * tools get, prefixed with a comma; empty when none. The names come from {@link ExternalToolCatalog}, which owns
+     * every gate, so a disabled tool is never in the list.
+     */
+    static String externalAllowedTools(Set<String> wireNames) {
+        StringBuilder names = new StringBuilder();
+        if (wireNames != null) {
+            for (String wire : wireNames.stream().sorted().toList()) {
+                names.append(',').append(McpToolEnum.mcpQualifiedName(wire));
+            }
+        }
+        return names.toString();
+    }
+
     private List<String> buildLaunchCommand(String sid, boolean resume, List<File> projDirs, Path configDir) {
         List<String> args = new ArrayList<>();
         args.add("-p");
@@ -477,7 +493,8 @@ public class ClaudeAiProcessManager extends AiProcessManager {
             args.add(configuredEffort);
         }
         args.add("--allowedTools");
-        args.add("Read,Edit,Write,Bash,Glob,Grep," + McpToolEnum.allMcpNames());
+        args.add("Read,Edit,Write,Bash,Glob,Grep," + McpToolEnum.allMcpNames()
+                + externalAllowedTools(ExternalToolCatalog.wireNamesFor(claudeAiSession)));
         String sessionMcpUrl = sessionMcpEndpointUrl();
         if (sessionMcpUrl != null) {
             args.add(mcpConfigArgument(sessionMcpUrl, configDir));

@@ -93,6 +93,7 @@ public final class ConfigTemplate {
         }
         target.setDatabaseRowLimit(source.effectiveDatabaseRowLimit());
         target.setEnableClipboardAccess(source.effectiveEnableClipboardAccess());
+        target.setEnabledExternalRegistrationIds(source.getEnabledExternalRegistrationIds());
         target.setBackendDebugLog(source.effectiveBackendDebugLog());
     }
 

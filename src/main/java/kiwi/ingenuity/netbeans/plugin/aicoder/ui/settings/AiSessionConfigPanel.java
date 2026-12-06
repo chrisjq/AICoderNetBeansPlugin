@@ -393,6 +393,7 @@ public final class AiSessionConfigPanel extends JPanel {
         apply(values, settings);
         if (mode == AiSessionConfigPanelMode.SESSION) {
             settings.setMcpToolConfig(values.mcpToolConfig());
+            settings.setEnabledExternalRegistrationIds(values.getEnabledExternalRegistrationIds());
         }
         if (contextPanel != null && contextPanel.isVisible()
                 && settings instanceof OllamaClientSessionSettings) {
@@ -450,6 +451,7 @@ public final class AiSessionConfigPanel extends JPanel {
             result.setAllowImportantMessages(mcpTools.isAllowImportantSelected());
             result.setAllowIdleWatcherTimer(mcpTools.isAllowIdleWatcherSelected());
             result.setMcpToolConfig(mcpTools.selectedConfig());
+            result.setEnabledExternalRegistrationIds(mcpTools.selectedExternalRegistrationIds());
             result.setAllowWebRequests(mcpTools.isAllowWebRequestsSelected());
             for (WebRequestAccessOptionEnum option : WebRequestAccessOptionEnum.values()) {
                 result.setAllowWebRequestAccess(option, mcpTools.isWebOptionSelected(option));

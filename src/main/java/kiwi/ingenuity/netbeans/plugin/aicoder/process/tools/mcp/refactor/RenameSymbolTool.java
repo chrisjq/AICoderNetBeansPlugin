@@ -42,7 +42,7 @@ public class RenameSymbolTool implements McpToolInterface {
         JsonObject tool = new JsonObject();
         tool.addProperty(ToolSchemaKeyEnum.NAME.key(), McpToolEnum.RENAME_SYMBOL.toolName());
         tool.addProperty(ToolSchemaKeyEnum.DESCRIPTION.key(),
-                "Renames the Java symbol at the given position and updates every reference across the project.");
+                         "Renames the Java symbol at the given position and updates every reference across the project.");
         JsonObject schema = new JsonObject();
         schema.addProperty(ToolSchemaKeyEnum.TYPE.key(), "object");
         JsonObject props = new JsonObject();
@@ -78,11 +78,11 @@ public class RenameSymbolTool implements McpToolInterface {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
         return RefactoringProvider.renameSymbol(fp, args.intOr(RenameSymbolParamEnum.LINE.key(), 0),
-                args.require(RenameSymbolParamEnum.NEW_NAME.key()), args.bool(RenameSymbolParamEnum.COMMIT_WITH_WARNING.key()));
+                                                args.require(RenameSymbolParamEnum.NEW_NAME.key()), args.bool(RenameSymbolParamEnum.COMMIT_WITH_WARNING.key()));
     }
 }

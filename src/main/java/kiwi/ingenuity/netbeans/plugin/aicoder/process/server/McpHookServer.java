@@ -44,6 +44,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.TimeoutEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.HiddenToolTextFilter;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolResult;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.providers.netbeans.FileUtils;
@@ -55,6 +56,25 @@ public class McpHookServer {
     private static final Logger LOG = Logger.getLogger(McpHookServer.class.getName());
     private static final int MAX_BODY_BYTES = 10 * 1024 * 1024;
     private static final Set<String> PLUGIN_MCP_TOOL_NAMES = Set.of(McpToolEnum.allMcpNames().split(","));
+
+    private static boolean isPluginToolName(String toolName, AbstractAiSession session) {
+        if (toolName == null) {
+            return false;
+        }
+        if (PLUGIN_MCP_TOOL_NAMES.contains(toolName)) {
+            return true;
+        }
+        if (session == null) {
+            return false;
+        }
+        // Hook tool names carry the MCP server prefix, as the built-in names above do. Only that form is accepted.
+        for (String wire : ExternalToolCatalog.wireNamesFor(session)) {
+            if (toolName.equals(McpToolEnum.mcpQualifiedName(wire))) {
+                return true;
+            }
+        }
+        return false;
+    }
     // Claude's catch-all PreToolUse matcher sees every Claude Code harness tool, unlike
     // other backends. Steer only this confirmed native set: allowing unfamiliar names
     // keeps harness infrastructure and third-party MCP servers working without inventing
@@ -147,8 +167,20 @@ public class McpHookServer {
      */
     public static boolean isProjectFileAllowed(McpHookServer server, String sessionId, String filePath) {
         return server != null && sessionId != null
-                && !server.isSessionPersistenceWriteDenied(filePath)
+                && !isWriteVetoed(server, filePath)
                 && server.isFileAllowed(sessionId, filePath);
+    }
+
+    /**
+     * True when a write of {@code path} is refused because it lies in the session-persistence tree
+     * ({@link #isSessionPersistenceWriteDenied}).
+     * <p>
+     * A null {@code server} is not itself a persistence denial. {@link #isProjectFileAllowed} and
+     * {@link #isFileWritable} already fail closed on a null server before they consult this; a native-write caller that
+     * cannot see a server leaves the write to its own review rather than denying every path.
+     */
+    public static boolean isWriteVetoed(McpHookServer server, String path) {
+        return server != null && server.isSessionPersistenceWriteDenied(path);
     }
 
     /**
@@ -165,7 +197,7 @@ public class McpHookServer {
      */
     public static boolean isFileWritable(McpHookServer server, String sessionId, String filePath) {
         return isFileAccessible(server, sessionId, filePath)
-                && !server.isSessionPersistenceWriteDenied(filePath);
+                && !isWriteVetoed(server, filePath);
     }
 
     private HttpServer httpServer;
@@ -381,6 +413,20 @@ public class McpHookServer {
         return fileScope.isWithinProjectDirs(sessionId, filePath);
     }
 
+    /**
+     * The project roots registered for the session, as real paths. Empty when the session has no registered scope.
+     */
+    public List<String> projectRoots(String sessionId) {
+        return fileScope.projectRoots(sessionId);
+    }
+
+    /**
+     * True when the session is restricted to its project files. False when the session has no registered scope.
+     */
+    public boolean restrictsToProjectFiles(String sessionId) {
+        return fileScope.restrictsToProjectFiles(sessionId);
+    }
+
     boolean isUnderAnyOpenProject(String filePath) {
         return fileScope.isUnderAnyOpenProject(filePath);
     }
@@ -535,7 +581,7 @@ public class McpHookServer {
         String toolName = McpHookServerUtil.str(req, ClaudeHookKeyEnum.TOOL_NAME.key());
         JsonObject input = McpHookServerUtil.obj(req, ClaudeHookKeyEnum.TOOL_INPUT.key());
 
-        if (toolName != null && PLUGIN_MCP_TOOL_NAMES.contains(toolName)) {
+        if (isPluginToolName(toolName, SessionRegistry.get(sessionId))) {
             // The catch-all matcher also sees calls to our MCP server. Those calls already
             // enforce their own session and tool policy, so avoid a redundant hook round trip.
 
@@ -610,7 +656,7 @@ public class McpHookServer {
         //    base-level read exemption for sessions.json must not apply here. Without
         //    this, an unrestricted session reached sessions.json through case 2 below
         //    and was answered hookAllow — a write with no diff panel at all.
-        if (isSessionPersistenceWriteDenied(filePath)) {
+        if (isWriteVetoed(this, filePath)) {
             McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookDeny(fileAccessDeniedMessage(sessionId, filePath)));
             return;
         }
@@ -926,6 +972,11 @@ public class McpHookServer {
                                   ? schema
                                   : HiddenToolTextFilter.omitHiddenReferencesInDescriptions(schema, hiddenTools));
                     }
+                    if (routedSession != null) {
+                        for (ExternalToolCatalog.ExternalToolEntry entry : ExternalToolCatalog.toolsFor(routedSession)) {
+                            tools.add(ExternalToolCatalog.schemaObject(entry, toolOptions));
+                        }
+                    }
                     result.add(McpProtocolKeyEnum.TOOLS.key(), tools);
                     McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.mcpOk(id, result));
                 }
@@ -984,6 +1035,15 @@ public class McpHookServer {
                                                                                        McpToolAccess.unavailableMessage(
                                                                                                session.getSettings(), requestedTool,
                                                                                                session.getMcpToolHandlers().get(requestedTool))));
+                        return;
+                    }
+                    if (requestedTool == null && requestedName != null && ExternalToolCatalog.find(session, requestedName) != null
+                            && !session.getAiSession().isInstructionsLoaded()) {
+                        McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.mcpTextResult(id,
+                                                                                            "BLOCKED: call GetInstructions before using "
+                                                                                            + requestedName
+                                                                                            + ". It returns the plugin usage guide and unlocks the other tools. "
+                                                                                            + "Call GetInstructions now, then retry."));
                         return;
                     }
                     if (isToolGated(session.getAiSession().isInstructionsLoaded(), requestedTool)) {
@@ -1081,18 +1141,35 @@ public class McpHookServer {
         JsonObject argsObj = McpHookServerUtil.obj(params, McpProtocolKeyEnum.ARGUMENTS.key());
 
         McpToolEnum tool = McpToolEnum.of(toolName);
-        if (tool == null) {
-            McpHookServerUtil.sendJson(ex, 200,
-                                       McpHookServerUtil.mcpError(id, -32601, "Unknown tool: " + toolName));
-            return;
-        }
-        McpToolInterface handler = session.getMcpToolHandlers().get(tool);
-        if (handler == null) {
-            McpHookServerUtil.sendJson(ex, 200,
-                                       McpHookServerUtil.mcpError(id, -32601, "Unhandled tool: " + toolName));
-            return;
-        }
+        // Inside the try, so an external tool's failure becomes the same MCP error a built-in's does.
         try {
+            if (tool == null) {
+                if (ExternalToolCatalog.find(session, toolName) == null) {
+                    McpHookServerUtil.sendJson(ex, 200,
+                                               McpHookServerUtil.mcpError(id, -32601, "Unknown tool: " + toolName));
+                    return;
+                }
+                // The same duplicate-parameter rule the built-in tools apply, before any external call.
+                String duplicateMessage = McpToolInvoker.duplicateParametersMessage(toolName, duplicateCounts);
+                if (!duplicateMessage.isEmpty()) {
+                    // Logged as the built-ins log a refused call, but with the credentials removed first.
+                    JsonObject logged = argsObj == null ? new JsonObject() : argsObj.deepCopy();
+                    logged.remove(McpToolPropertyEnum.SESSION_ID.key());
+                    logged.remove(McpToolPropertyEnum.SECRET_KEY.key());
+                    McpHookServerUtil.logToolUse(session.getSessionName(), toolName, logged);
+                    McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.mcpError(id, -32602, duplicateMessage));
+                    return;
+                }
+                String externalResult = ExternalToolCatalog.call(this, session, toolName, argsObj);
+                McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.mcpTextResult(id, externalResult));
+                return;
+            }
+            McpToolInterface handler = session.getMcpToolHandlers().get(tool);
+            if (handler == null) {
+                McpHookServerUtil.sendJson(ex, 200,
+                                           McpHookServerUtil.mcpError(id, -32601, "Unhandled tool: " + toolName));
+                return;
+            }
             // McpToolInvoker logs the call — see the note there on why it moved.
             McpToolResult result = McpToolInvoker.invokeResult(tool, handler, argsObj, session, duplicateCounts);
             McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.mcpResult(id, result));

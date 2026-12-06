@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -101,6 +102,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpInstructionRegis
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.HiddenToolTextFilter;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolResult;
 import kiwi.ingenuity.netbeans.plugin.aicoder.utils.StatusMessageUtil;
@@ -960,6 +963,11 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
                                                          ToolSchemaSanitiser.Limits.fromPluginSettings()));
             }
         }
+        // External tools come after the built-ins, in the same shape. ExternalToolCatalog decides which are visible.
+        for (var external : ExternalToolCatalog.toolsFor(mcpSession)) {
+            schemas.add(ToolSchemaSanitiser.sanitise(ExternalToolCatalog.schemaObject(external, sessionBridge.options()),
+                                                     ToolSchemaSanitiser.Limits.fromPluginSettings()));
+        }
         return new OfferedTools(schemas, instructions, hiddenTools, handlers.containsKey(McpToolEnum.MEMORY_SAVE));
     }
 
@@ -1098,10 +1106,18 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
         if (current == null) {
             return Set.of();
         }
-        return current.getMcpToolHandlers().entrySet().stream()
-                .filter(entry -> entry.getValue().isMutating())
-                .map(entry -> entry.getKey().toolName())
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        Set<String> names = new HashSet<>();
+        for (Map.Entry<McpToolEnum, McpToolInterface> entry : current.getMcpToolHandlers().entrySet()) {
+            if (entry.getValue().isMutating()) {
+                names.add(entry.getKey().toolName());
+            }
+        }
+        for (var external : ExternalToolCatalog.toolsFor(current)) {
+            if (external.kind() == ExternalToolKind.WRITE) {
+                names.add(external.wireName());
+            }
+        }
+        return Set.copyOf(names);
     }
 
     /**

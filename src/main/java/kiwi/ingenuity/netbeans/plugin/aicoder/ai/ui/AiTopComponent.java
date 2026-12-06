@@ -110,6 +110,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.HiddenToolT
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolFirstStartConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolRestartFlow;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.providers.netbeans.FileUtils;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.providers.netbeans.RefactoringProvider;
@@ -1223,11 +1224,22 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
         contextProvider.setSession(session);
     }
 
+    /**
+     * The enabled external wire names of this session, or none when the session is not an abstract session. The catalog
+     * owns every gate; this only reads its answer.
+     */
+    private Set<String> enabledExternalWireNames() {
+        AbstractAiSession registered = SessionRegistry.get(session.id());
+        return registered == null ? Set.of() : ExternalToolCatalog.wireNamesFor(registered);
+    }
+
     private void openSessionConfig() {
         // The tools the AI can see, computed before the dialog: it applies its values to session.settings() in place on
         // OK, and the inter-AI comms and idle-timer settings change the visible tools as well as the group switches.
         Map<McpToolEnum, McpToolInterface> toolHandlers = McpInstructionRegistry.getHandlers(session.aiType());
         Set<McpToolEnum> toolsBefore = McpToolRestartFlow.exposedTools(session.settings(), toolHandlers);
+        // The enabled external tools, before the dialog for the same reason. Enabling one needs a restart like a built-in group.
+        Set<String> externalBefore = enabledExternalWireNames();
         AiSessionSettingsDialog dlg = AiSessionSettingsDialog.show(session);
         if (dlg.getResultConfig() == null) {
             return;
@@ -1274,7 +1286,8 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
         // Switching a group off is already enforced; switching one on only reaches the AI after a restart. Prompted here,
         // once the dialog has closed and the settings are saved. Every non-Ollama backend resumes its conversation.
         McpToolRestartFlow.onConfigChanged(session.aiType(), aiBackend != null && aiBackend.isRunning(), toolsBefore,
-                                           McpToolRestartFlow.exposedTools(session.settings(), toolHandlers),
+                                           McpToolRestartFlow.exposedTools(session.settings(), toolHandlers), externalBefore,
+                                           enabledExternalWireNames(),
                                            toolRestart::request);
     }
 

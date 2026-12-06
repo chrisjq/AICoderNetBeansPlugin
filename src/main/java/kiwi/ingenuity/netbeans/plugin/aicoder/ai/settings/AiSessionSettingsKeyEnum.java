@@ -139,6 +139,10 @@ public enum AiSessionSettingsKeyEnum {
     ENABLE_CLIPBOARD_ACCESS("enableClipboardAccess"),
     MCP_TOOL_CONFIG("mcpToolConfig"),
     /**
+     * The ids of the external MCP tool registrations this session may use. Not an MCP tool group.
+     */
+    EXTERNAL_MCP_TOOLS("externalMcpTools"),
+    /**
      * Random, opaque address of the session's MCP endpoint (/mcp/&lt;type&gt;/&lt;routingId&gt;)
      */
     MCP_ROUTING_ID("mcpRoutingId"),

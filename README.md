@@ -58,7 +58,7 @@ Follow the [Getting started tutorial](docs/GETTING_STARTED.md).
 ### Reference
 
 - [UI guide](docs/UI_GUIDE.md) · [Settings](docs/SETTINGS.md) · [MCP tool reference](docs/MCP_REFERENCE.md)
-- [MCP tool access](docs/MCP_TOOL_ACCESS.md) · [Templates](docs/TEMPLATES.md)
+- [MCP tool access](docs/MCP_TOOL_ACCESS.md) · [Templates](docs/TEMPLATES.md) · [Custom MCP tools](docs/mcp_registration/README.md)
 - [Claude](docs/ai/claude/README.md) · [GitHub Copilot](docs/ai/github_copilot/README.md) · [Grok](docs/ai/grok/README.md) · [Codex](docs/ai/codex/README.md) · [Pi](docs/ai/pi/README.md) · [OpenCode](docs/ai/opencode/README.md)
 - [OpenAI Compatible](docs/ai/openai_compatible/README.md): [context](docs/ai/openai_compatible/CONTEXT.md), [advanced settings](docs/ai/openai_compatible/ADVANCED.md), [memory](docs/ai/openai_compatible/MEMORY.md)
 
@@ -66,6 +66,10 @@ Follow the [Getting started tutorial](docs/GETTING_STARTED.md).
 
 - [Sessions](docs/SESSIONS.md) · [Change review](docs/CHANGE_REVIEW.md)
 - [Collaboration](docs/COLLABORATION.md) · [Backends](docs/BACKENDS.md)
+
+## Custom MCP tools from other plugins
+
+Other NetBeans modules can register their own MCP tools for AI Coder sessions. A tool can read or propose an edit through the diff panel; it never runs a command. A person turns on the external-plugin switch, approves the owning module in Options, then switches each registration on per session. This feature is currently disabled and still being built. See [Custom MCP tools](docs/mcp_registration/README.md) for the overview, authoring guide and v1 contract.
 
 ## Architecture
 

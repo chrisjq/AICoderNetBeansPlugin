@@ -1,6 +1,9 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JComponent;
@@ -142,6 +145,16 @@ public abstract class AiSessionSettingsCreator<E extends AiSessionSettings> {
             // A malformed config must not silently widen access: parseOrNull leaves it null, so the session keeps
             // deriving its tools from the legacy toggles instead.
             settings.setMcpToolConfig(McpToolConfig.parseOrNull(cfgObj.getAsJsonObject(key)));
+        }
+        key = AiSessionSettingsKeyEnum.EXTERNAL_MCP_TOOLS.key();
+        if (cfgObj.has(key) && cfgObj.get(key).isJsonArray()) {
+            Set<String> ids = new LinkedHashSet<>();
+            for (JsonElement item : cfgObj.get(key).getAsJsonArray()) {
+                if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+                    ids.add(item.getAsString());
+                }
+            }
+            settings.setEnabledExternalRegistrationIds(ids);
         }
         key = AiSessionSettingsKeyEnum.MCP_ROUTING_ID.key();
         if (cfgObj.has(key) && cfgObj.get(key).isJsonPrimitive() && !cfgObj.get(key).getAsString().isBlank()) {

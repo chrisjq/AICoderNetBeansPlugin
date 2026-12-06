@@ -165,4 +165,31 @@ class McpToolRestartFlowTest {
         assertEquals("Tool changes apply when the session restarts. Restart now?", text);
         assertFalse(text.toLowerCase().contains("history"), "every backend that prompts resumes its conversation");
     }
+
+    @Test
+    void anExternalToolNewlyEnabledOnARunningClaudeSessionPrompts() {
+        Set<String> before = Set.of();
+        Set<String> after = Set.of("demo_read");
+
+        assertEquals(Set.of("demo_read"), McpToolRestartFlow.newlyEnabledExternal(before, after));
+        assertTrue(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(), before, after));
+    }
+
+    @Test
+    void anExternalToolThatIsAlreadyEnabledOrThatWasTurnedOffDoesNotPrompt() {
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(),
+                                                    Set.of("demo_read"), Set.of("demo_read")));
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(),
+                                                    Set.of("demo_read"), Set.of()));
+    }
+
+    @Test
+    void externalChangesFollowTheSameBackendRulesAsBuiltInTools() {
+        Set<String> before = Set.of();
+        Set<String> after = Set.of("demo_read");
+
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OPENAI_COMPATIBLE, true, Set.of(), Set.of(), before, after));
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OLLAMA_LOCAL, true, Set.of(), Set.of(), before, after));
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, false, Set.of(), Set.of(), before, after));
+    }
 }

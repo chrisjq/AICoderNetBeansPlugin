@@ -1,0 +1,25 @@
+{
+  "aicoderTools": 1,
+  "id": "notes",
+  "displayName": "Notes",
+  "description": "Read and propose changes to text files.",
+  "tools": [
+    {
+      "name": "CountLines",
+      "description": "Count the lines in a UTF-8 text file.",
+      "kind": "read",
+      "parameters": [
+        {"name": "filePath", "type": "filePath", "required": true, "description": "File to read."}
+      ]
+    },
+    {
+      "name": "AddHeader",
+      "description": "Propose inserting a header at the beginning of a UTF-8 text file.",
+      "kind": "write",
+      "parameters": [
+        {"name": "filePath", "type": "filePath", "required": true, "description": "File to update."},
+        {"name": "text", "type": "string", "required": true, "description": "Header text."}
+      ]
+    }
+  ]
+}

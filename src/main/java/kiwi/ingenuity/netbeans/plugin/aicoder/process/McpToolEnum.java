@@ -137,10 +137,17 @@ public enum McpToolEnum {
      * Comma-separated list of all plugin MCP tool names for --allowedTools, qualified with the shared MCP server name.
      */
     public static String allMcpNames() {
-        String prefix = "mcp__" + StringConst.PLUGIN_ID + "__";
         return Arrays.stream(values())
-                .map(t -> prefix + t.toolName)
+                .map(t -> mcpQualifiedName(t.toolName))
                 .collect(Collectors.joining(","));
+    }
+
+    /**
+     * A bare tool name as Claude's {@code --allowedTools} and ACP see it through the plugin's MCP server. Built-in and
+     * external tools both use this, so they are matched and allowed the same way.
+     */
+    public static String mcpQualifiedName(String bareName) {
+        return "mcp__" + StringConst.PLUGIN_ID + "__" + bareName;
     }
 
     /**

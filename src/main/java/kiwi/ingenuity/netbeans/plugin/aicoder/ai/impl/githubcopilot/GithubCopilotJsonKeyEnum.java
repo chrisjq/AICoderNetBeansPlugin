@@ -1,9 +1,8 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot;
 
 /**
- * JSON object key names used when parsing GitHub Copilot CLI / SDK payloads
- * (the {@code copilot --server --stdio} JSON-RPC responses and SDK event
- * bodies). These are GitHub's wire contract — the values must never change.
+ * JSON object key names used when parsing GitHub Copilot CLI / SDK payloads (the {@code copilot --server --stdio}
+ * JSON-RPC responses and SDK event bodies). These are GitHub's wire contract — the values must never change.
  */
 public enum GithubCopilotJsonKeyEnum {
     // JSON-RPC 2.0 envelope fields (copilot --server --stdio responses)
@@ -29,11 +28,15 @@ public enum GithubCopilotJsonKeyEnum {
      */
     TOOL_TITLE("toolTitle"),
     /**
-     * Name of the MCP server a tool call came from. Used to decide whether a
-     * call is ours and may be auto-approved; a spelling mismatch here makes the
-     * comparison fail, so our own tools stop being recognised.
+     * Name of the MCP server a tool call came from. Used to decide whether a call is ours and may be auto-approved; a
+     * spelling mismatch here makes the comparison fail, so our own tools stop being recognised.
      */
-    SERVER_NAME("serverName");
+    SERVER_NAME("serverName"),
+    /**
+     * Path of a native {@code apply_patch}. Live writes arrive as kind {@code "write"} with this key inside
+     * {@code extensionData}, beside {@code intention} and {@code diff}, not as a field of the request itself.
+     */
+    FILE_NAME("fileName");
 
     private final String key;
 

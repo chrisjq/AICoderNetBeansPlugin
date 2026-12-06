@@ -27,6 +27,7 @@ import javax.swing.Scrollable;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import kiwi.ingenuity.netbeans.plugin.aicoder.FeatureEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.ScrollablePanel;
@@ -78,6 +79,9 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
     private final JTextField terminalCommandField;
     private final JSpinner inboxRetentionSpinner;
     private final JSpinner inboxMaxSizeSpinner;
+
+    // External MCP tools section; null unless the EXTERNAL_MCP_TOOLS feature is enabled
+    private final ExternalPluginsSettingsPanel externalPluginsPanel;
 
     // Per-AI tabs discovered via Lookup
     private final List<SettingsTab> aiSettingsTabs;
@@ -215,9 +219,24 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
         addTo(general, debugGroup, c);
         c.gridwidth = 1;
 
-        // Shared generic defaults use the same component as sessions and templates.
+        // External MCP tools from other plugins (feature-gated; the section is not built when the feature is off)
         c.gridx = 0;
         c.gridy = 3;
+        c.gridwidth = 2;
+        c.weightx = 1;
+        if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled()) {
+            externalPluginsPanel = new ExternalPluginsSettingsPanel();
+            externalPluginsPanel.addChangeListener(e -> fireChanged());
+            addTo(general, externalPluginsPanel, c);
+        }
+        else {
+            externalPluginsPanel = null;
+        }
+        c.gridwidth = 1;
+
+        // Shared generic defaults use the same component as sessions and templates.
+        c.gridx = 0;
+        c.gridy = 4;
         c.gridwidth = 2;
         c.weightx = 1;
         sessionConfigPanel = new AiSessionConfigPanel(AiSessionConfigPanelMode.GLOBAL);
@@ -226,7 +245,7 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
 
         // Filler for general tab
         c.gridx = 0;
-        c.gridy = 4;
+        c.gridy = 5;
         c.weightx = 1;
         c.weighty = 1;
         c.gridwidth = 2;
@@ -338,6 +357,9 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
         terminalCommandField.setText(PluginSettings.getTerminalCommand());
         inboxRetentionSpinner.setValue(PluginSettings.getInboxRetentionMinutes());
         inboxMaxSizeSpinner.setValue(PluginSettings.getInboxMaxSize());
+        if (externalPluginsPanel != null) {
+            externalPluginsPanel.load();
+        }
         for (SettingsTab tab : aiSettingsTabs) {
             tab.load();
         }
@@ -366,6 +388,9 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
         PluginSettings.setTerminalCommand(terminalCommandField.getText());
         PluginSettings.setInboxRetentionMinutes((Integer) inboxRetentionSpinner.getValue());
         PluginSettings.setInboxMaxSize((Integer) inboxMaxSizeSpinner.getValue());
+        if (externalPluginsPanel != null) {
+            externalPluginsPanel.store();
+        }
         for (SettingsTab tab : aiSettingsTabs) {
             tab.store();
         }
@@ -377,7 +402,8 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
     }
 
     boolean isSettingsValid() {
-        return aiSettingsTabs.stream().allMatch(SettingsTab::isValid);
+        return aiSettingsTabs.stream().allMatch(SettingsTab::isValid)
+                && (externalPluginsPanel == null || externalPluginsPanel.isSettingsValid());
     }
 
     @Override

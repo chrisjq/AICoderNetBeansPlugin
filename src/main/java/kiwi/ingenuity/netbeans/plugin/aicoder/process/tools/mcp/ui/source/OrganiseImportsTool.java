@@ -15,12 +15,12 @@ public class OrganiseImportsTool extends AbstractFileTool {
 
     public OrganiseImportsTool() {
         super(McpSectionEnum.UI_SOURCE,
-                McpToolEnum.ORGANISE_IMPORTS.toolName(),
-                "Removes unused imports, sorts the rest by the code-style import groups, and saves the file, without opening an editor. "
-                + "A javadoc-only reference keeps its import; with compile errors, only provably-unused imports are removed. "
-                + "Does not add missing imports; FixImports does that.",
-                McpToolEnum.ORGANISE_IMPORTS.toolName() + " -> INSTEAD OF manual import sorting - removes unused imports and sorts the rest, headless; does not add missing ones",
-                McpToolEnum.ORGANISE_IMPORTS.toolName() + " - removes unused imports and sorts the rest, headless; does not add missing ones");
+              McpToolEnum.ORGANISE_IMPORTS.toolName(),
+              "Removes unused imports, sorts the rest by the code-style import groups, and saves the file, without opening an editor. "
+              + "A javadoc-only reference keeps its import; with compile errors, only provably-unused imports are removed. "
+              + "Does not add missing imports; FixImports does that.",
+              McpToolEnum.ORGANISE_IMPORTS.toolName() + " -> INSTEAD OF manual import sorting - removes unused imports and sorts the rest, headless; does not add missing ones",
+              McpToolEnum.ORGANISE_IMPORTS.toolName() + " - removes unused imports and sorts the rest, headless; does not add missing ones");
     }
 
     @Override
@@ -34,7 +34,7 @@ public class OrganiseImportsTool extends AbstractFileTool {
         if (fp != null) {
             McpHookServer server = McpServerRegistry.getServer();
             String sessionId = session.getId();
-            if (!McpHookServer.isFileAccessible(server, sessionId, fp)) {
+            if (!McpHookServer.isFileWritable(server, sessionId, fp)) {
                 return McpHookServer.fileAccessDeniedMessage(server, sessionId, fp);
             }
         }
@@ -42,6 +42,6 @@ public class OrganiseImportsTool extends AbstractFileTool {
             return RefactoringProvider.organiseImports(fp);
         }
         return McpToolInvoker.withFileMutation(session.getId(), Set.of(fp),
-                () -> RefactoringProvider.organiseImports(fp));
+                                               () -> RefactoringProvider.organiseImports(fp));
     }
 }
