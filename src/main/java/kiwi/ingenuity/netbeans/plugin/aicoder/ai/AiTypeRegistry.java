@@ -12,7 +12,6 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ClaudeAiImplementat
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.CodexAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot.GithubCopilotAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.GrokAiImplementation;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.OllamaAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.OpenAiCompatibleAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.opencode.OpenCodeAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.PiAiImplementation;
@@ -79,8 +78,6 @@ public final class AiTypeRegistry implements Registry {
                 new GrokAiImplementation(listener, prompter);
             case GitHubCoPilot ->
                 new GithubCopilotAiImplementation(listener, prompter);
-            case OLLAMA_LOCAL ->
-                new OllamaAiImplementation(listener, prompter);
             case OPENAI_COMPATIBLE ->
                 new OpenAiCompatibleAiImplementation(listener, prompter);
             case OPENCODE ->

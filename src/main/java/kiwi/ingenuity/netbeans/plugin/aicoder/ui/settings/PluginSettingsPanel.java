@@ -10,7 +10,6 @@ import java.awt.Rectangle;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +46,6 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
     static List<SettingsTab> orderAiTabs(Collection<? extends SettingsTab> tabs) {
         return tabs.stream()
                 .<SettingsTab>map(tab -> tab)
-                .sorted(Comparator.comparing(tab -> tab.getAiType() == AiTypeEnum.OLLAMA_LOCAL))
                 .toList();
     }
 

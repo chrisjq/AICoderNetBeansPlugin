@@ -3,8 +3,6 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot.settings.GithubCopilotSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.settings.GrokSessionSettings;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaClientSessionSettings;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.opencode.settings.OpenCodeSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiModelSessionSettings;
@@ -67,21 +65,6 @@ class AiTypeEnumSettingsTest {
                       AiTypeEnum.CLAUDE.createDefaultSettings());
     }
 
-    @Test
-    void ollamaLocalCreatesOllamaSessionSettings() {
-        assertTrue(AiTypeEnum.OLLAMA_LOCAL.createDefaultSettings() instanceof OllamaSessionSettings);
-    }
-
-    /**
-     * The tool-loop injection in OllamaAiProcessManager makes Ollama a mid-turn mail backend, so it must advertise
-     * DURING_TURN — this is the value senders see in PeerSessionList' mailDelivery. A regression back to AFTER_TURN
-     * would silently tell them an important message cannot be read mid-turn.
-     */
-    @Test
-    void ollamaLocalReportsDuringTurnMailDelivery() {
-        assertEquals(MailDeliveryTimingEnum.DURING_TURN, AiTypeEnum.OLLAMA_LOCAL.mailDeliveryTiming());
-    }
-
     /**
      * Grok's mail interrupt delivers through the same shared AbstractAcpProcessManager.interruptMail() OpenCode uses —
      * session/cancel ends the turn to deliver it (live-confirmed: an important mail interrupts Grok mid-turn). A
@@ -95,32 +78,6 @@ class AiTypeEnumSettingsTest {
     @Test
     void openCodeCreatesOpenCodeSessionSettings() {
         assertTrue(AiTypeEnum.OPENCODE.createDefaultSettings() instanceof OpenCodeSessionSettings);
-    }
-
-    @Test
-    void ollamaLocalUsesCredentialFreePromptPath() {
-        //assertFalse(AiTypeEnum.OLLAMA_LOCAL.includeSessionCredentialsInPrompt());
-        //assertTrue(AiTypeEnum.CLAUDE.includeSessionCredentialsInPrompt());
-        //assertTrue(AiTypeEnum.GROK.includeSessionCredentialsInPrompt());
-        //assertTrue(AiTypeEnum.GitHubCoPilot.includeSessionCredentialsInPrompt());
-    }
-
-    @Test
-    void fromKeyResolvesOllamaLocal() {
-        assertEquals(AiTypeEnum.OLLAMA_LOCAL, AiTypeEnum.fromKey("ollama_local"));
-    }
-
-    @Test
-    void usesLegacyOllamaSettingsMatchesTheSettingsClassForEveryType() {
-        for (AiTypeEnum type : AiTypeEnum.values()) {
-            AiSessionSettings settings = type.createDefaultSettings();
-            boolean settingsAreOpenAi = settings instanceof OllamaClientSessionSettings;
-            assertEquals(settingsAreOpenAi, type.usesLegacyOllamaSettings(),
-                         type + ": usesLegacyOllamaSettings() is " + type.usesLegacyOllamaSettings()
-                         + " but its settings class " + settings.getClass().getSimpleName()
-                         + (settingsAreOpenAi ? " DOES" : " does NOT")
-                         + " extend OllamaClientSessionSettings — the flag and the class hierarchy disagree");
-        }
     }
 
 }

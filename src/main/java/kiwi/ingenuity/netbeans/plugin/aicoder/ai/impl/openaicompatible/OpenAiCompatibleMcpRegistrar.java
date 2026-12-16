@@ -1,15 +1,15 @@
-package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama;
+package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible;
 
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.AiMcpRegistrar;
 
-public class OllamaMcpRegistrar extends AiMcpRegistrar {
+public class OpenAiCompatibleMcpRegistrar extends AiMcpRegistrar {
 
-    public OllamaMcpRegistrar(String sessionId) {
-        this(sessionId, AiTypeEnum.OLLAMA_LOCAL);
+    public OpenAiCompatibleMcpRegistrar(String sessionId) {
+        this(sessionId, AiTypeEnum.OPENAI_COMPATIBLE);
     }
 
-    public OllamaMcpRegistrar(String sessionId, AiTypeEnum type) {
+    public OpenAiCompatibleMcpRegistrar(String sessionId, AiTypeEnum type) {
         super(sessionId, type);
     }
 

@@ -10,12 +10,6 @@ class AiTopComponentLaunchTest {
 
     @Test
     @Timeout(10)
-    void disabledOllamaStillLaunches() {
-        assertFalse(AiTopComponent.shouldRefuseDisabledType(AiTypeEnum.OLLAMA_LOCAL, false));
-    }
-
-    @Test
-    @Timeout(10)
     void otherDisabledTypeIsRefused() {
         assertTrue(AiTopComponent.shouldRefuseDisabledType(AiTypeEnum.CODEX, false));
         assertFalse(AiTopComponent.shouldRefuseDisabledType(AiTypeEnum.CODEX, true));

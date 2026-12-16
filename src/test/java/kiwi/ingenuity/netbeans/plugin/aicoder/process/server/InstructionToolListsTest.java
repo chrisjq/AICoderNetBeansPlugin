@@ -1,6 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.server;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
@@ -43,6 +44,10 @@ class InstructionToolListsTest {
         String text = header(NONE);
 
         assertEquals(McpHookServerUtil.getGlobalInstructionsHeader(OPTIONS), text);
+        assertTrue(text.contains("- Never modify project files with Bash (sed, echo, >/tee redirects, applypatch): "
+                + "that skips the Accept/Reject diff panel and is not reviewable. Use Edit/Write or any plugin tool "
+                + "this session exposes, including its file and refactoring tools."), text);
+        assertFalse(text.contains("ONLY via the Edit"), text);
         assertTrue(text.contains("\n\n## Refactoring\nPrefer semantic refactors (RenameSymbol, MoveClass, "
                 + "ChangeMethodSignature, InlineVariable) over raw text edits — they update all "
                 + "references project-wide."), text);
@@ -263,7 +268,7 @@ class InstructionToolListsTest {
             + "project-wide search, and inter-AI messaging.";
 
     private static Set<McpToolEnum> allHiddenExcept(McpToolEnum... visible) {
-        Set<McpToolEnum> hidden = java.util.EnumSet.allOf(McpToolEnum.class);
+        Set<McpToolEnum> hidden = EnumSet.allOf(McpToolEnum.class);
         hidden.remove(McpToolEnum.GET_INSTRUCTIONS);
         for (McpToolEnum tool : visible) {
             hidden.remove(tool);

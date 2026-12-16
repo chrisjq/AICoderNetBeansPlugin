@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE;
-import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.OLLAMA_LOCAL;
+import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.OPENAI_COMPATIBLE;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolSchemas;
@@ -79,7 +79,7 @@ class AbstractMcpBridgeTest {
 
     @Test
     void listToolsForModelDefaultsToApiBackendOptions() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
 
         JsonArray tools = bridge.listToolsForModel(List.of(new FakeTool()));
         JsonObject schema = tools.get(0).getAsJsonObject();
@@ -91,7 +91,7 @@ class AbstractMcpBridgeTest {
 
     @Test
     void hiddenToolReferencesAreRemovedFromModelSchemas() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
 
         JsonArray tools = bridge.listToolsForModel(List.of(new FakeTool()), Set.of(McpToolEnum.BUILD_MAVEN_PROJECT));
 
@@ -112,7 +112,7 @@ class AbstractMcpBridgeTest {
 
     @Test
     void invokeToolOverwritesModelSuppliedCredentials() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
         bridge.setSessionCredentials("real-session", "real-secret");
         JsonObject args = new JsonObject();
         args.addProperty("sessionId", "model-session");
@@ -128,27 +128,27 @@ class AbstractMcpBridgeTest {
 
     @Test
     void invokeToolFailsCleanlyBeforeCredentialsAreSet() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
         assertEquals("Error: session credentials are not set", bridge.invokeTool("GetWeather", new JsonObject()));
     }
 
     @Test
     void blankToolNameFailsCleanly() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
         bridge.setSessionCredentials("sid", "secret");
         assertEquals("Error: toolName must not be blank", bridge.invokeTool("   ", new JsonObject()));
     }
 
     @Test
     void runtimeExceptionsAreWrappedAsErrorStrings() {
-        ExplodingBridge bridge = new ExplodingBridge(OLLAMA_LOCAL);
+        ExplodingBridge bridge = new ExplodingBridge(OPENAI_COMPATIBLE);
         bridge.setSessionCredentials("sid", "secret");
         assertEquals("Error: boom", bridge.invokeTool("Explode", new JsonObject()));
     }
 
     @Test
     void blankCredentialsAreRejectedImmediately() {
-        EchoBridge bridge = new EchoBridge(OLLAMA_LOCAL);
+        EchoBridge bridge = new EchoBridge(OPENAI_COMPATIBLE);
         assertThrows(IllegalArgumentException.class, () -> bridge.setSessionCredentials("", "secret"));
         assertThrows(IllegalArgumentException.class, () -> bridge.setSessionCredentials("sid", " "));
     }

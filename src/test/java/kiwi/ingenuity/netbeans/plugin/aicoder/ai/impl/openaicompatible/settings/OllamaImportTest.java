@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.prefs.Preferences;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaPluginSettingsKeyEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ServerTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import org.junit.jupiter.api.AfterEach;
@@ -46,7 +45,7 @@ class OllamaImportTest {
     @Test
     @Timeout(5)
     void urlImportNormalisesAndLeavesTypeAuto() {
-        preferences().put(OllamaPluginSettingsKeyEnum.BASE_URL.key(), "http://localhost:11434/v1/");
+        preferences().put("ai.ollama_local.baseUrl", "http://localhost:11434/v1/");
         assertTrue(OpenAiCompatiblePluginSettings.importFromOllamaOnce());
         SavedServer imported = OpenAiCompatiblePluginSettings.getDefaultServer().orElseThrow();
         assertEquals("http://localhost:11434", imported.url());
@@ -61,7 +60,7 @@ class OllamaImportTest {
     @Test
     @Timeout(5)
     void modelOnlyLeavesTypeAuto() {
-        preferences().put(OllamaPluginSettingsKeyEnum.MODEL.key(), "qwen");
+        preferences().put("ai.ollama_local.model", "qwen");
         assertTrue(OpenAiCompatiblePluginSettings.importFromOllamaOnce());
         assertEquals("qwen", OpenAiCompatiblePluginSettings.getModel());
         assertTrue(OpenAiCompatiblePluginSettings.getDefaultServer().isEmpty());
@@ -70,9 +69,9 @@ class OllamaImportTest {
     @Test
     @Timeout(5)
     void secondCallDoesNothing() {
-        preferences().put(OllamaPluginSettingsKeyEnum.MODEL.key(), "first");
+        preferences().put("ai.ollama_local.model", "first");
         assertTrue(OpenAiCompatiblePluginSettings.importFromOllamaOnce());
-        preferences().put(OllamaPluginSettingsKeyEnum.MODEL.key(), "second");
+        preferences().put("ai.ollama_local.model", "second");
         assertFalse(OpenAiCompatiblePluginSettings.importFromOllamaOnce());
         assertEquals("first", OpenAiCompatiblePluginSettings.getModel());
     }
@@ -80,7 +79,7 @@ class OllamaImportTest {
     @Test
     @Timeout(5)
     void concurrentCallsImportOnlyOnce() throws Exception {
-        preferences().put(OllamaPluginSettingsKeyEnum.MODEL.key(), "qwen");
+        preferences().put("ai.ollama_local.model", "qwen");
         CountDownLatch start = new CountDownLatch(1);
         List<Boolean> results = new ArrayList<>();
         Thread first = new Thread(() -> runImport(start, results));

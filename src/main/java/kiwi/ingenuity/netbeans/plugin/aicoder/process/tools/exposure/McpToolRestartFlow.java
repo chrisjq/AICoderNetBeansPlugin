@@ -62,8 +62,8 @@ public final class McpToolRestartFlow {
     }
 
     /**
-     * Whether a restart prompt should be shown. Ollama applies its tool configuration live, and a backend that is not
-     * running needs nothing: its next start already carries the new tools.
+     * Whether a restart prompt should be shown. OpenAI Compatible applies its tool configuration live, and a backend
+     * that is not running needs nothing: its next start already carries the new tools.
      */
     public static boolean shouldPrompt(AiTypeEnum aiType, boolean backendRunning,
                                        Set<McpToolEnum> before, Set<McpToolEnum> after) {
@@ -77,7 +77,7 @@ public final class McpToolRestartFlow {
     public static boolean shouldPrompt(AiTypeEnum aiType, boolean backendRunning,
                                        Set<McpToolEnum> before, Set<McpToolEnum> after,
                                        Set<String> externalBefore, Set<String> externalAfter) {
-        return aiType != AiTypeEnum.OLLAMA_LOCAL && aiType != AiTypeEnum.OPENAI_COMPATIBLE
+        return aiType != AiTypeEnum.OPENAI_COMPATIBLE
                 && backendRunning
                 && (!newlyExposed(before, after).isEmpty()
                 || !newlyEnabledExternal(externalBefore, externalAfter).isEmpty());

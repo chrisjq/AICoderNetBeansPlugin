@@ -11,13 +11,13 @@ import org.junit.jupiter.api.Test;
 class PluginSettingsPanelTest {
 
     @Test
-    void orderAiTabsMovesOllamaToTheEndAndPreservesOtherOrder() {
+    void orderAiTabsPreservesOrder() {
         SettingsTab codex = tab(AiTypeEnum.CODEX);
-        SettingsTab ollama = tab(AiTypeEnum.OLLAMA_LOCAL);
+        SettingsTab compatible = tab(AiTypeEnum.OPENAI_COMPATIBLE);
         SettingsTab grok = tab(AiTypeEnum.GROK);
 
-        assertEquals(List.of(codex, grok, ollama),
-                     PluginSettingsPanel.orderAiTabs(List.of(codex, ollama, grok)));
+        assertEquals(List.of(codex, compatible, grok),
+                     PluginSettingsPanel.orderAiTabs(List.of(codex, compatible, grok)));
     }
 
     private static SettingsTab tab(AiTypeEnum type) {

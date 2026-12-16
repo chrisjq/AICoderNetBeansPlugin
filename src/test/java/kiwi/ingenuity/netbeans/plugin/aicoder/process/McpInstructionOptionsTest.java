@@ -19,15 +19,11 @@ class McpInstructionOptionsTest {
 
     @Test
     void apiBackendOmitsCredentialsAndDescribesToolsInProse() {
-        var o = AiTypeEnum.OLLAMA_LOCAL.getMcpOptions();
+        var o = AiTypeEnum.OPENAI_COMPATIBLE.getMcpOptions();
         assertTrue(o.contains(McpInstructionOptionEnum.HEADER));
         assertFalse(o.contains(McpInstructionOptionEnum.CREDENTIALS),
                     "credentials are injected by the bridge");
-        assertTrue(o.contains(McpInstructionOptionEnum.TOOL_CALLS_VIA_SCHEMA),
-                   "populating the tools array makes this backend fire a tool every turn");
-        assertFalse(o.contains(McpInstructionOptionEnum.TOOL_INSTRUCTION),
-                    "OllamaSchemaToolCalls renders name, parameters and description, so the "
-                    + "per-tool lines would only duplicate it without adding parameters");
+        assertFalse(o.contains(McpInstructionOptionEnum.TOOL_INSTRUCTION));
         assertTrue(o.contains(McpInstructionOptionEnum.ONLY_MCP_TOOL_ACCESS));
         assertTrue(o.contains(McpInstructionOptionEnum.SOFTEN_TOOL_DIRECTIVES));
     }

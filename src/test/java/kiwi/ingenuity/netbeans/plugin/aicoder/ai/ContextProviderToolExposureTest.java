@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
  */
 class ContextProviderToolExposureTest {
 
-    private static final String EDIT_TOOLS_CLAUSE = "tools (or the plugin's ApplyEdit/WriteFile) — NEVER with Bash (sed, echo, ";
-    private static final String EDIT_TOOLS_CLAUSE_WITHOUT_PLUGIN_TOOLS = "tools — NEVER with Bash (sed, echo, ";
+    private static final String EDIT_TOOLS_CLAUSE = "Use Edit/Write or any plugin tool this session exposes, including its file and refactoring tools.";
+    private static final String EDIT_TOOLS_CLAUSE_WITHOUT_PLUGIN_TOOLS = "Use Edit/Write.";
 
     private static AiSession session(McpToolGroupEnum... disabled) {
         AiSession session = AiSession.create(null, AiTypeEnum.CLAUDE);
@@ -63,8 +63,11 @@ class ContextProviderToolExposureTest {
     void theBaselineNamesThePluginEditToolsWhileFileEditingIsExposed() {
         ContextProvider provider = providerFor(session());
 
-        assertTrue(provider.buildProjectBaseline().contains(EDIT_TOOLS_CLAUSE), "unchanged when nothing is hidden");
-        assertTrue(provider.buildPreamble("hi", null).contains(EDIT_TOOLS_CLAUSE));
+        assertTrue(provider.buildProjectBaseline().contains(EDIT_TOOLS_CLAUSE));
+        assertFalse(provider.buildProjectBaseline().contains("ONLY with"));
+        String preamble = provider.buildPreamble("hi", null);
+        assertTrue(preamble.contains(EDIT_TOOLS_CLAUSE));
+        assertFalse(preamble.contains("ONLY with"), preamble);
     }
 
     @Test
@@ -87,5 +90,7 @@ class ContextProviderToolExposureTest {
         String preamble = provider.buildPreamble("hi", null);
         assertFalse(preamble.contains("ApplyEdit"), preamble);
         assertFalse(preamble.contains("WriteFile"), preamble);
+        assertTrue(preamble.contains(EDIT_TOOLS_CLAUSE_WITHOUT_PLUGIN_TOOLS), preamble);
+        assertFalse(preamble.contains("ONLY with"), preamble);
     }
 }

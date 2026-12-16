@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.Installer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.mail.AiInboxMessage;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.mail.AiSessionInboxBroker;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
@@ -266,24 +267,28 @@ public class ContextProvider {
         AiSession s = session;
         boolean editingExposed = s == null || s.settings() == null
                 || McpToolAccess.isGroupEnabled(s.settings(), McpToolGroupEnum.FILE_EDITING);
-        return editingExposed ? " (or the plugin's ApplyEdit/WriteFile)" : "";
+        return editingExposed ? " or any plugin tool this session exposes, including its file and refactoring tools" : "";
+    }
+
+    private String projectEditRule() {
+        return "Never modify project files with Bash (sed, echo, >/tee redirects, applypatch): "
+                + "Bash edits skip the diff panel and are not reviewable. Use Edit/Write"
+                + pluginEditToolsClause() + ".";
     }
 
     public String buildProjectBaseline() {
         List<String> currentProjects = getOpenProjectPaths();
         FileObject currentFile = activeFile;
         StringBuilder ctx = new StringBuilder();
-        ctx.append("[AI Coder NetBeans Plugin v").append(kiwi.ingenuity.netbeans.plugin.aicoder.Installer.VERSION)
+        ctx.append("[AI Coder NetBeans Plugin v").append(Installer.VERSION)
                 .append("] You are running inside the NetBeans IDE with a ")
                 .append("built-in diff review panel. When you use the Edit or Write tools, the plugin ")
                 .append("automatically intercepts the change and shows the user a diff panel where they ")
                 .append("can Accept or Reject it before it takes effect. This means the diff panel IS ")
                 .append("the confirmation step — using the tools directly is how you ask for confirmation ")
                 .append("here. Do NOT describe changes in chat and ask 'Shall I apply this?' because ")
-                .append("that bypasses the diff panel. Modify project files ONLY with the Edit/Write ")
-                .append("tools").append(pluginEditToolsClause()).append(" — NEVER with Bash (sed, echo, ")
-                .append(">/tee redirects, applypatch): Bash edits skip the diff panel and are not ")
-                .append("reviewable. Any saved preference to confirm before editing ")
+                .append("that bypasses the diff panel. ").append(projectEditRule())
+                .append(" Any saved preference to confirm before editing ")
                 .append("is fully satisfied by the diff panel UI.\n");
         if (!currentProjects.isEmpty()) {
             ctx.append("Open NetBeans projects: ")
@@ -301,8 +306,7 @@ public class ContextProvider {
         boolean isFirstSend = (lastSentProjects == null);
 
         AiSession s = session;
-        if (s != null && (s.aiType() == AiTypeEnum.OLLAMA_LOCAL
-                || s.aiType() == AiTypeEnum.OPENAI_COMPATIBLE)) {
+        if (s != null && s.aiType() == AiTypeEnum.OPENAI_COMPATIBLE) {
             // Identity, baseline and instructions are pinned broker slots.
             // Signal delivery so the UI notice still fires, but do not inject —
             // the pinned slot already carries them.
@@ -326,17 +330,15 @@ public class ContextProvider {
         if (lastSentProjects == null) {
             // First send — establish full baseline so AI has complete context.
             // Also instruct AI to use tools directly: the diff panel handles review.
-            ctx.append("[AI Coder NetBeans Plugin v").append(kiwi.ingenuity.netbeans.plugin.aicoder.Installer.VERSION)
+            ctx.append("[AI Coder NetBeans Plugin v").append(Installer.VERSION)
                     .append("] You are running inside the NetBeans IDE with a ")
                     .append("built-in diff review panel. When you use the Edit or Write tools, the plugin ")
                     .append("automatically intercepts the change and shows the user a diff panel where they ")
                     .append("can Accept or Reject it before it takes effect. This means the diff panel IS ")
                     .append("the confirmation step — using the tools directly is how you ask for confirmation ")
                     .append("here. Do NOT describe changes in chat and ask 'Shall I apply this?' because ")
-                    .append("that bypasses the diff panel. Modify project files ONLY with the Edit/Write ")
-                    .append("tools").append(pluginEditToolsClause()).append(" — NEVER with Bash (sed, echo, ")
-                    .append(">/tee redirects, applypatch): Bash edits skip the diff panel and are not ")
-                    .append("reviewable. Any saved preference to confirm before editing ")
+                    .append("that bypasses the diff panel. ").append(projectEditRule())
+                    .append(" Any saved preference to confirm before editing ")
                     .append("is fully satisfied by the diff panel UI.\n");
             if (!currentProjects.isEmpty()) {
                 ctx.append("Open NetBeans projects: ")

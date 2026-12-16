@@ -7,10 +7,10 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpInstructionOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpSectionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class McpToolInterfaceSchemaTest {
 
@@ -53,6 +53,6 @@ class McpToolInterfaceSchemaTest {
 
     @Test
     void apiBackendOptionsOmitCredentials() {
-        assertFalse(hasCredProp(new FakeTool().schema(AiTypeEnum.OLLAMA_LOCAL.getMcpOptions())));
+        assertFalse(hasCredProp(new FakeTool().schema(AiTypeEnum.OPENAI_COMPATIBLE.getMcpOptions())));
     }
 }

@@ -1,5 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.PreferenceChangeListener;
@@ -11,6 +13,7 @@ import org.openide.util.NbPreferences;
 public final class PluginSettings {
 
     private static final Logger LOG = Logger.getLogger(PluginSettings.class.getName());
+    private static final Set<String> WARNED_AI_TYPES = ConcurrentHashMap.newKeySet();
 
     // Cache the Preferences node. NbPreferences.forModule triggers NetBeans'
     // Repository/URL-factory lazy init the first time it is touched; on a JVM
@@ -429,7 +432,12 @@ public final class PluginSettings {
 
     // ---- New-session dialog memory ----
     public static AiTypeEnum getLastSessionAiType() {
-        return AiTypeEnum.fromKey(getString(PluginSettingsKeyEnum.LAST_SESSION_AI_TYPE));
+        String key = getString(PluginSettingsKeyEnum.LAST_SESSION_AI_TYPE);
+        AiTypeEnum type = AiTypeEnum.fromKey(key);
+        if (type == null && key != null && !key.isBlank() && WARNED_AI_TYPES.add(key)) {
+            LOG.log(Level.WARNING, "Unknown last-session AI type {0}; treating it as absent", key);
+        }
+        return type;
     }
 
     public static void setLastSessionAiType(AiTypeEnum type) {

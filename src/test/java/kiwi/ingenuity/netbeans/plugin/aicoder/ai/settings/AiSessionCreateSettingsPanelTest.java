@@ -6,8 +6,6 @@ import javax.swing.JComboBox;
 import javax.swing.JPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSettingsCreator;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaSessionSettings;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaSettingsCreator;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
@@ -28,11 +26,10 @@ class AiSessionCreateSettingsPanelTest {
     }
 
     /**
-     * Locates the model combo by walking the component tree instead of by child
-     * index. The panel nests the model row inside an outer panel so a subclass
-     * can add its own controls beneath it (OpenCode's mode, Ollama's base URL),
-     * and a fixed index breaks the moment that nesting changes — which is a
-     * layout detail, not the behaviour this test is about.
+     * Locates the model combo by walking the component tree instead of by child index. The panel nests the model row
+     * inside an outer panel so a subclass can add its own controls beneath it (OpenCode's mode, OpenAI Compatible's
+     * base URL), and a fixed index breaks the moment that nesting changes — which is a layout detail, not the behaviour
+     * this test is about.
      */
     @SuppressWarnings("unchecked")
     private static JComboBox<Object> findModelCombo(Container root) {
@@ -67,18 +64,4 @@ class AiSessionCreateSettingsPanelTest {
         second.dispose();
     }
 
-    @Test
-    void ollamaPanelCopiesModelAndBaseUrl() {
-        OllamaSettingsCreator creator = new OllamaSettingsCreator();
-        AiSessionCreateSettingsPanel<OllamaSessionSettings> panel = creator.createSettingsPanel();
-        OllamaSessionSettings source = new OllamaSessionSettings();
-        source.setModel("llama-test");
-        source.setBaseUrl("http://localhost:11434");
-        panel.load(source);
-        OllamaSessionSettings target = new OllamaSessionSettings();
-        panel.applyTo(target);
-        assertEquals("llama-test", target.model());
-        assertEquals("http://localhost:11434", target.baseUrl());
-        panel.dispose();
-    }
 }

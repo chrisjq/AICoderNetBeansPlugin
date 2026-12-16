@@ -11,12 +11,11 @@ import org.junit.jupiter.api.Test;
 class ContextProviderPreambleTest {
 
     private static final String CREDENTIAL_IMPORTANT
-                                = "IMPORTANT: When a tool takes sessionId/secretKey, pass the sessionId and secretKey shown above verbatim";
+            = "IMPORTANT: When a tool takes sessionId/secretKey, pass the sessionId and secretKey shown above verbatim";
 
     /**
-     * The inter-AI blurb sits immediately before the user's own text, so its final clause carries a lot of
-     * weight. Under SOFTEN_TOOL_DIRECTIVES it must lead with the condition rather than end on "do it
-     * immediately".
+     * The inter-AI blurb sits immediately before the user's own text, so its final clause carries a lot of weight.
+     * Under SOFTEN_TOOL_DIRECTIVES it must lead with the condition rather than end on "do it immediately".
      */
     /**
      * Inter-AI comms is settings-derived, so enable it rather than relying on the default.
@@ -32,7 +31,7 @@ class ContextProviderPreambleTest {
 
     @Test
     void preambleCredentialGatingMatchesFlag() {
-        AiSession session = AiSession.create(null, AiTypeEnum.OLLAMA_LOCAL);
+        AiSession session = AiSession.create(null, AiTypeEnum.OPENAI_COMPATIBLE);
 
         ContextProvider withoutCreds = new ContextProvider(fo -> {
         });
@@ -53,25 +52,25 @@ class ContextProviderPreambleTest {
 
     @Test
     void interAiBlurbIsConditionalForSoftenedTypes() {
-        String identity = providerFor(AiTypeEnum.OLLAMA_LOCAL).buildIdentityBlock();
+        String identity = providerFor(AiTypeEnum.OPENAI_COMPATIBLE).buildIdentityBlock();
 
         assertFalse(identity.contains("first action"),
-                "an unconditional 'first action is to call X' triggers a tool call on 'hi'");
+                    "an unconditional 'first action is to call X' triggers a tool call on 'hi'");
         assertFalse(identity.contains("without hedging"));
         assertTrue(identity.contains("Only if the user asks you to message"),
-                "the inter-AI instruction must lead with its condition");
+                   "the inter-AI instruction must lead with its condition");
     }
 
     /**
-     * A rendered "description: null" is an invitation to fill it in — the model called PeerSessionDescribe in
-     * response to "hi". Blank fields must be omitted, not printed as the literal string "null".
+     * A rendered "description: null" is an invitation to fill it in — the model called PeerSessionDescribe in response
+     * to "hi". Blank fields must be omitted, not printed as the literal string "null".
      */
     @Test
     void blankIdentityFieldsAreOmittedRatherThanRenderedAsNull() {
-        for (AiTypeEnum type : new AiTypeEnum[]{AiTypeEnum.OLLAMA_LOCAL, AiTypeEnum.CLAUDE}) {
+        for (AiTypeEnum type : new AiTypeEnum[]{AiTypeEnum.OPENAI_COMPATIBLE, AiTypeEnum.CLAUDE}) {
             String preamble = providerFor(type).buildPreamble("hi", null);
             assertFalse(preamble.contains(": null"),
-                    type + " identity block must not render a null field");
+                        type + " identity block must not render a null field");
             assertFalse(preamble.contains("description: null"), type + " description leaked as null");
         }
     }
@@ -89,36 +88,36 @@ class ContextProviderPreambleTest {
     }
 
     /**
-     * The blurb sits immediately before every user message. Ending it on a blanket "without calling any tool"
-     * made the model refuse to read files, replying that it had no access — the negative must name only the
-     * two inter-AI tools it is scoping.
+     * The blurb sits immediately before every user message. Ending it on a blanket "without calling any tool" made the
+     * model refuse to read files, replying that it had no access — the negative must name only the two inter-AI tools
+     * it is scoping.
      */
     @Test
     void softenedBlurbDoesNotForbidToolsInGeneral() {
-        String identity = providerFor(AiTypeEnum.OLLAMA_LOCAL).buildIdentityBlock();
+        String identity = providerFor(AiTypeEnum.OPENAI_COMPATIBLE).buildIdentityBlock();
 
         assertFalse(identity.contains("without calling any tool"),
-                "a blanket prohibition suppresses legitimate tool use");
+                    "a blanket prohibition suppresses legitimate tool use");
         assertTrue(identity.contains("do not call those two tools for any other reason"),
-                "the restriction must name the inter-AI tools");
+                   "the restriction must name the inter-AI tools");
         assertTrue(identity.contains("Use the other tools freely"));
     }
 
     /**
-     * Ollama builds its message list fresh each turn, so context sent only on the first turn is gone by the
-     * second. Asked to read pom.xml on a later turn the model invented "/path/to/pom.xml", never having been
-     * told where the project was.
+     * Ollama builds its message list fresh each turn, so context sent only on the first turn is gone by the second.
+     * Asked to read pom.xml on a later turn the model invented "/path/to/pom.xml", never having been told where the
+     * project was.
      */
     @Test
     void ollamaNoLongerRepeatsTheProjectBaselineBecauseItIsPinnedInstead() {
-        ContextProvider p = providerFor(AiTypeEnum.OLLAMA_LOCAL);
+        ContextProvider p = providerFor(AiTypeEnum.OPENAI_COMPATIBLE);
         p.buildPreamble("first", null);
         String second = p.buildPreamble("second", null);
 
         assertFalse(second.contains("AI Coder NetBeans Plugin v"),
-                "the baseline is now a pinned broker slot, not part of every user message");
+                    "the baseline is now a pinned broker slot, not part of every user message");
         assertEquals("second", second.trim(),
-                "buildPreamble returns the raw user text for broker-backed backends");
+                     "buildPreamble returns the raw user text for broker-backed backends");
     }
 
     @Test
@@ -128,7 +127,7 @@ class ContextProviderPreambleTest {
         String second = provider.buildPreamble("second", null);
 
         assertFalse(second.contains("AI Coder NetBeans Plugin v"),
-                "Claude remembers turn one, so repeating the baseline is wasted context");
+                    "Claude remembers turn one, so repeating the baseline is wasted context");
     }
 
     @Test
@@ -170,15 +169,15 @@ class ContextProviderPreambleTest {
 
         assertFalse(provider.buildPreamble("second", "startup-only instruction")
                 .contains("## Session Instructions"),
-                "the ON_START guard must hold on every send, not only the first");
+                    "the ON_START guard must hold on every send, not only the first");
     }
 
     /**
-     * Reopening a session resumes from saved history, which calls resetSentContext() — clearing both the
-     * context baseline and the memory of what was last injected. The ON_START guard used to be prefixed with
-     * `!isFirstSend ||`, so from the second send after a reopen it short-circuited to true and the
-     * "instructions changed" test compared against a nulled lastInjectedSessionInstructions, re-delivering
-     * instructions the session had already received at startup.
+     * Reopening a session resumes from saved history, which calls resetSentContext() — clearing both the context
+     * baseline and the memory of what was last injected. The ON_START guard used to be prefixed with `!isFirstSend ||`,
+     * so from the second send after a reopen it short-circuited to true and the "instructions changed" test compared
+     * against a nulled lastInjectedSessionInstructions, re-delivering instructions the session had already received at
+     * startup.
      */
     @Test
     void completedStartupDeliveryIsNotRepeatedAfterAReopen() {
@@ -194,9 +193,9 @@ class ContextProviderPreambleTest {
                 .contains("## Session Instructions"));
         assertFalse(provider.buildPreamble("second after reopen", "startup-only instruction")
                 .contains("## Session Instructions"),
-                "the second send after a reopen is where the re-injection used to appear");
+                    "the second send after a reopen is where the re-injection used to appear");
         assertFalse(provider.consumeSessionInstructionsInjected(),
-                "no injection means no 'Session Instructions Sent' marker either");
+                    "no injection means no 'Session Instructions Sent' marker either");
     }
 
     @Test
@@ -232,9 +231,9 @@ class ContextProviderPreambleTest {
     }
 
     /**
-     * The gap found while investigating the awaiting-reply section: buildIdentityBlock() is unconditionally
-     * prepended on every buildPreamble() call (ContextProvider.java's stateful-type branch), unlike the
-     * project baseline, which is delta-only. Nothing previously asserted that directly.
+     * The gap found while investigating the awaiting-reply section: buildIdentityBlock() is unconditionally prepended
+     * on every buildPreamble() call (ContextProvider.java's stateful-type branch), unlike the project baseline, which
+     * is delta-only. Nothing previously asserted that directly.
      */
     @Test
     void identityBlockIsResentOnSendTwoForAStatefulType() {
@@ -244,7 +243,7 @@ class ContextProviderPreambleTest {
         String second = provider.buildPreamble("second", null);
 
         assertTrue(second.contains("## Your session identity"),
-                "identity is resent every turn even though the project baseline is delta-only");
+                   "identity is resent every turn even though the project baseline is delta-only");
     }
 
     // ---- "## Messages awaiting your reply" ----
@@ -266,7 +265,7 @@ class ContextProviderPreambleTest {
     void owedReplySectionAppearsWhenAReplyIsOwed() {
         AiSession session = registeredSession(AiTypeEnum.CLAUDE);
         AiSessionInboxBroker.getInstance().sendMessage("sender-x", session.id(), "Please confirm", "body", null,
-                false, true, false);
+                                                       false, true, false);
 
         String identity = providerWithSession(session).buildIdentityBlock();
 
@@ -289,7 +288,7 @@ class ContextProviderPreambleTest {
         AiSession session = registeredSession(AiTypeEnum.CLAUDE);
         session.settings().setAllowInterAiComms(Boolean.FALSE);
         AiSessionInboxBroker.getInstance().sendMessage("sender-x", session.id(), "Please confirm", "body", null,
-                false, true, false);
+                                                       false, true, false);
 
         String identity = providerWithSession(session).buildIdentityBlock();
 
@@ -302,13 +301,13 @@ class ContextProviderPreambleTest {
         AiSession sender = registeredSession(AiTypeEnum.CODEX);
         AiSessionInboxBroker broker = AiSessionInboxBroker.getInstance();
         String msgId = broker.sendMessage(sender.id(), session.id(), "Needs an answer", "body", null,
-                false, true, false);
+                                          false, true, false);
         assertTrue(providerWithSession(session).buildIdentityBlock().contains("## Messages awaiting your reply"));
 
         broker.sendMessage(session.id(), sender.id(), "Re: Needs an answer", "here you go", msgId);
 
         assertFalse(providerWithSession(session).buildIdentityBlock().contains("## Messages awaiting your reply"),
-                "replying to the message should clear the obligation");
+                    "replying to the message should clear the obligation");
     }
 
     @Test
@@ -328,17 +327,17 @@ class ContextProviderPreambleTest {
 
     @Test
     void identityBlockIsAvailableSeparatelyFromThePrompt() {
-        ContextProvider p = providerFor(AiTypeEnum.OLLAMA_LOCAL);
+        ContextProvider p = providerFor(AiTypeEnum.OPENAI_COMPATIBLE);
         String identity = p.buildIdentityBlock();
 
         assertTrue(identity.contains("## Your session identity"));
         assertFalse(identity.contains("AI Coder NetBeans Plugin v"),
-                "the project baseline is a separate block");
+                    "the project baseline is a separate block");
     }
 
     @Test
     void projectBaselineIsAvailableSeparatelyFromThePrompt() {
-        ContextProvider p = providerFor(AiTypeEnum.OLLAMA_LOCAL);
+        ContextProvider p = providerFor(AiTypeEnum.OPENAI_COMPATIBLE);
         String baseline = p.buildProjectBaseline();
 
         assertTrue(baseline.contains("AI Coder NetBeans Plugin v"));

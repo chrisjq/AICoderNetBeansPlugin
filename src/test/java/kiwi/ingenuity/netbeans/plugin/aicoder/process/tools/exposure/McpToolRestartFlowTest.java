@@ -142,11 +142,11 @@ class McpToolRestartFlowTest {
     }
 
     @Test
-    void ollamaAppliesToolChangesLiveSoItNeverPrompts() {
+    void openAiCompatibleAppliesToolChangesLiveSoItNeverPrompts() {
         Set<McpToolEnum> before = Set.of(McpToolEnum.GET_INSTRUCTIONS);
         Set<McpToolEnum> after = Set.of(McpToolEnum.GET_INSTRUCTIONS, McpToolEnum.WEB_REQUEST);
 
-        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OLLAMA_LOCAL, true, before, after));
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OPENAI_COMPATIBLE, true, before, after));
         assertTrue(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CODEX, true, before, after));
     }
 
@@ -189,7 +189,6 @@ class McpToolRestartFlowTest {
         Set<String> after = Set.of("demo_read");
 
         assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OPENAI_COMPATIBLE, true, Set.of(), Set.of(), before, after));
-        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.OLLAMA_LOCAL, true, Set.of(), Set.of(), before, after));
         assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, false, Set.of(), Set.of(), before, after));
     }
 }

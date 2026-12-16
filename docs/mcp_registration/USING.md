@@ -57,8 +57,6 @@ A tool is listed and callable only when all of these hold:
 
 If any condition fails, the tool is absent from the tool list. A call to it is refused.
 
-External tools are not offered to Ollama (Local) sessions.
-
 ## Changes proposed by tools
 
 A write tool does not change files directly. Its proposed change opens in the review diff, labelled with the tool and plugin name. You accept or reject it there.

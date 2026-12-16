@@ -152,7 +152,6 @@ public class SessionPickerDialog extends JDialog {
     private final JSpinner countSpinner = new JSpinner(new SpinnerNumberModel(1, 1, MAX_CREATE_COUNT, 1));
     private final JComboBox<String> projectCombo = new JComboBox<>();
     private final JComboBox<AiTypeEnum> aiTypeCombo = new JComboBox<>();
-    private final JLabel ollamaDeprecationNote = new JLabel("Ollama (Local) is deprecated; enabling it lasts until NetBeans restarts. Use 'OpenAI Compatible' instead.");
     private final JComboBox<ConfigTemplate> configCombo = new JComboBox<>();
     private final JComboBox<McpTemplate> mcpTemplateCombo = new JComboBox<>();
     private final JComboBox<SpecialInstructionTemplate> instructionsCombo = new JComboBox<>();
@@ -208,7 +207,6 @@ public class SessionPickerDialog extends JDialog {
         instructionsCombo.setRenderer(new TemplateRenderer<>(SpecialInstructionTemplate::name, "None"));
         instructionsCombo.addActionListener(e -> updateInstructionInjectionControl());
         aiTypeCombo.addActionListener(e -> {
-            updateOllamaDeprecationNote();
             replaceTypeSettingsPanel();
         });
         updateInstructionInjectionControl();
@@ -262,8 +260,6 @@ public class SessionPickerDialog extends JDialog {
         c.gridy = 4;
         c.gridwidth = 2;
         c.weightx = 1;
-        ollamaDeprecationNote.setVisible(false);
-        form.add(ollamaDeprecationNote, c);
         c.gridy = 5;
         c.gridwidth = 2;
         c.weightx = 1;
@@ -353,30 +349,10 @@ public class SessionPickerDialog extends JDialog {
     private void populateTypes() {
         new AiTypeRegistry().getEnabled().stream().map(AiTypeSettings::type).forEach(aiTypeCombo::addItem);
         AiTypeEnum last = PluginSettings.getLastSessionAiType();
-        if (fallbackType(last, PluginSettings.isAiEnabled(AiTypeEnum.OLLAMA_LOCAL)) != last) {
-            aiTypeCombo.setSelectedItem(fallbackType(last, PluginSettings.isAiEnabled(AiTypeEnum.OLLAMA_LOCAL)));
-        }
-        else if (last != null) {
+        if (last != null) {
             aiTypeCombo.setSelectedItem(last);
         }
-        updateOllamaDeprecationNote();
         replaceTypeSettingsPanel();
-    }
-
-    private void updateOllamaDeprecationNote() {
-        AiTypeEnum selected = (AiTypeEnum) aiTypeCombo.getSelectedItem();
-        ollamaDeprecationNote.setVisible(showOllamaDeprecationNote(selected,
-                                                                   PluginSettings.isAiEnabled(AiTypeEnum.OLLAMA_LOCAL)));
-    }
-
-    static AiTypeEnum fallbackType(AiTypeEnum last, boolean ollamaEnabled) {
-        return last == AiTypeEnum.OLLAMA_LOCAL && !ollamaEnabled
-               ? AiTypeEnum.OPENAI_COMPATIBLE
-               : last;
-    }
-
-    static boolean showOllamaDeprecationNote(AiTypeEnum selected, boolean ollamaEnabled) {
-        return selected == AiTypeEnum.OLLAMA_LOCAL && !ollamaEnabled;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

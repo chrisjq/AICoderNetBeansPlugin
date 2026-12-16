@@ -35,6 +35,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolResult;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolSchemas;
 import kiwi.ingenuity.netbeans.plugin.aicoder.utils.OperatingSystemEnum;
 
 public final class McpHookServerUtil {
@@ -157,7 +158,7 @@ public final class McpHookServerUtil {
         }
         sb.append("\n\n## Policy\n");
         if (!mcpOnly) {
-            sb.append("- Edit project files ONLY via the Edit/Write tools or the plugin's ApplyEdit/WriteFile — these route through the Accept/Reject diff panel. NEVER modify project files with Bash (sed, echo, >/tee redirects): that skips the diff panel and is not reviewable.\n");
+            sb.append("- Never modify project files with Bash (sed, echo, >/tee redirects, applypatch): that skips the Accept/Reject diff panel and is not reviewable. Use Edit/Write or any plugin tool this session exposes, including its file and refactoring tools.\n");
             sb.append("- GetFileContent/GetCurrentFileContent default to a line-number gutter and header — do not write that back as file content; pass raw=true for the exact file text (decoded with the file's encoding). ApplyEdit replaces only the first occurrence of oldString unless replaceAll is true; expectedCount asserts the exact match count and leaves the file untouched on a mismatch.\n");
             sb.append("- Prefer plugin tools (search, git, build, refactor) over Bash/Grep for anything in the open project. Only use built-ins for files outside the project tree (e.g. memory, system config).\n");
         }
@@ -420,7 +421,7 @@ public final class McpHookServerUtil {
      * schema.properties object and adds both to the schema.required array. Skips if already present.
      */
     public static JsonObject injectSessionParams(JsonObject toolSchema) {
-        return kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolSchemas.injectCredentials(toolSchema);
+        return McpToolSchemas.injectCredentials(toolSchema);
     }
 
     // ---- HTTP helpers ----

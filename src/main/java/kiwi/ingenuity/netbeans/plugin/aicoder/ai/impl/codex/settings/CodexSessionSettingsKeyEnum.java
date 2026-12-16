@@ -7,8 +7,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings;
  * <b>On-disk values — do not change them.</b> A rename does not fail; the field reads back absent and the session
  * silently starts a fresh Codex thread instead of resuming the saved one, losing the backend conversation.
  * <p>
- * Mirrors {@code OllamaSessionSettingsKeyEnum}. These keys were the subclass writing raw literals while its own base
- * class used the enum.
+ * These keys were the subclass writing raw literals while its own base class used the enum.
  */
 public enum CodexSessionSettingsKeyEnum {
     /**

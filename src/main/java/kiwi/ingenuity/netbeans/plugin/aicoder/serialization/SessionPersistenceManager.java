@@ -11,6 +11,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -54,6 +56,7 @@ public class SessionPersistenceManager {
      * Logger for this class
      */
     private static final Logger LOG = Logger.getLogger(SessionPersistenceManager.class.getName());
+    private static final Set<String> WARNED_AI_TYPES = ConcurrentHashMap.newKeySet();
     /**
      * Shared GSON instance for JSON serialization
      */
@@ -285,8 +288,11 @@ public class SessionPersistenceManager {
                     catch (IllegalArgumentException e) {
                         // Log the offending value and key names only — never serialise the whole
                         // entry object into the log (review fix 15).
-                        LOG.log(Level.WARNING, "Invalid aiType value {0} for session id {1}; skipping entry",
-                                new Object[]{scalarOrPlaceholder(o, aiTypeKey), scalarOrPlaceholder(o, idKey)});
+                        String invalidType = scalarOrPlaceholder(o, aiTypeKey);
+                        if (WARNED_AI_TYPES.add(invalidType)) {
+                            LOG.log(Level.WARNING, "Invalid aiType value {0} for session id {1}; skipping entry",
+                                    new Object[]{invalidType, scalarOrPlaceholder(o, idKey)});
+                        }
                         continue;
                     }
 
@@ -416,7 +422,7 @@ public class SessionPersistenceManager {
             try {
                 Files.move(tmp, sessionsFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             }
-            catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            catch (AtomicMoveNotSupportedException e) {
                 Files.move(tmp, sessionsFile, StandardCopyOption.REPLACE_EXISTING);
             }
             // fsync directory so the rename entry is durable (no-op on some platforms)

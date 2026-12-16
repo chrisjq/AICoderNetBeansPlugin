@@ -15,7 +15,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolHandlerFacto
 
 /**
  * The OpenAI Compatible session as the MCP layer sees it: the plugin's tool handlers, registered so the in-process
- * bridge can authenticate and run them (the same shape as Ollama (local)'s session).
+ * bridge can authenticate and run them.
  */
 public final class OpenAiCompatibleAiSession extends AbstractAiSession {
 

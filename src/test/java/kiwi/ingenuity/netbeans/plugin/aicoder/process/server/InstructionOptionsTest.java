@@ -1,10 +1,10 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.server;
 
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class InstructionOptionsTest {
 
@@ -21,7 +21,7 @@ class InstructionOptionsTest {
 
     @Test
     void apiBackendHeaderOmitsCredentialSentenceButKeepsPolicy() {
-        String h = McpHookServerUtil.getGlobalInstructionsHeader(AiTypeEnum.OLLAMA_LOCAL.getMcpOptions());
+        String h = McpHookServerUtil.getGlobalInstructionsHeader(AiTypeEnum.OPENAI_COMPATIBLE.getMcpOptions());
         assertFalse(h.contains(CRED_SENTENCE));
         assertTrue(h.contains("## Inter-AI Messaging"));
         assertFalse(h.contains("When a task needs"));

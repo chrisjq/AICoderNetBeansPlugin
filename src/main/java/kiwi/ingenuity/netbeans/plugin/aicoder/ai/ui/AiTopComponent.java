@@ -1640,7 +1640,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
     }
 
     static boolean shouldRefuseDisabledType(AiTypeEnum type, boolean enabled) {
-        return type != AiTypeEnum.OLLAMA_LOCAL && !enabled;
+        return !enabled;
     }
 
     private CompletableFuture<Void> launchAiProcess() {

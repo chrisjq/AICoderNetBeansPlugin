@@ -1099,7 +1099,7 @@ public final class OpenAiCompatibleBasicPanel implements AiSessionCreateSettings
         BackendExecutors.probePool().execute(() -> {
             boolean imported = OpenAiCompatiblePluginSettings.importFromOllamaOnce();
             if (imported) {
-                SwingUtilities.invokeLater(() -> statusLabel.setText("Imported from Ollama (local)"));
+                SwingUtilities.invokeLater(() -> statusLabel.setText("Imported from legacy Ollama settings"));
             }
         });
     }

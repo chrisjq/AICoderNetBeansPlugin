@@ -85,7 +85,7 @@ class RunningSessionDetectedViewTest {
                    "no source is registered, so the session is not running");
 
         DetectedSnapshotSources.register(ID, new FakeSource());
-        assertNull(RunningSessionDetectedView.forSession(session(AiTypeEnum.OLLAMA_LOCAL)));
+        assertNull(RunningSessionDetectedView.forSession(session(AiTypeEnum.CLAUDE)));
     }
 
     @Test

@@ -51,7 +51,6 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.TurnEndReason;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatMessage;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatRole;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.context.TokenEstimator;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.OllamaMcpRegistrar;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.BaseUrls;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.ClientResult;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.CompatibilityFlags;
@@ -157,7 +156,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
     private volatile Consumer<OpenAiCompatibleSessionSettings> settingsPersister = settings -> {
     };
 
-    private volatile OllamaMcpRegistrar registrar;
+    private volatile OpenAiCompatibleMcpRegistrar registrar;
     private volatile ChatClient client;
     private volatile SessionSecrets secrets;
     /**
@@ -299,7 +298,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
         }
         sessionId = currentSession.id();
         this.model = model;
-        OllamaMcpRegistrar candidate = new OllamaMcpRegistrar(sessionId, currentSession.aiType());
+        OpenAiCompatibleMcpRegistrar candidate = new OpenAiCompatibleMcpRegistrar(sessionId, currentSession.aiType());
         boolean registered;
         try {
             registered = registerMcp(candidate);
@@ -341,20 +340,20 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
     /**
      * Registers the session with the shared MCP server, waiting at most two minutes; tests substitute the result.
      */
-    private boolean registerMcp(OllamaMcpRegistrar candidate) throws Exception {
-        Predicate<OllamaMcpRegistrar> override = mcpRegistrationForTest;
+    private boolean registerMcp(OpenAiCompatibleMcpRegistrar candidate) throws Exception {
+        Predicate<OpenAiCompatibleMcpRegistrar> override = mcpRegistrationForTest;
         if (override != null) {
             return override.test(candidate);
         }
         return McpServerRegistry.register(candidate).get(2, TimeUnit.MINUTES);
     }
 
-    private volatile Predicate<OllamaMcpRegistrar> mcpRegistrationForTest;
+    private volatile Predicate<OpenAiCompatibleMcpRegistrar> mcpRegistrationForTest;
 
     /**
      * Replaces the MCP registration's outcome, for tests in this package.
      */
-    void setMcpRegistrationForTest(Predicate<OllamaMcpRegistrar> outcome) {
+    void setMcpRegistrationForTest(Predicate<OpenAiCompatibleMcpRegistrar> outcome) {
         mcpRegistrationForTest = outcome;
     }
 
@@ -742,7 +741,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
     @Override
     public synchronized void sendPrompt(String text, File workingDir, List<File> projectDirs) {
         // AiTopComponent locked its input before calling this, so every refusal must close with INFO plus a
-        // TurnCompleteEvent or the UI stays locked (same contract as Ollama (local)).
+        // TurnCompleteEvent or the UI stays locked.
         if (pendingDiff) {
             refuseSendPrompt("A file diff is awaiting review");
             return;
@@ -939,9 +938,9 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
     }
 
     /**
-     * The session's visible tools, computed exactly as Ollama (local) does: the effective handlers for the session's
-     * settings, their schemas with references to hidden tools removed, and the instructions built from the FULL handler
-     * map so hidden tools are filtered out of the text too.
+     * The session's visible tools: the effective handlers for the session's settings, their schemas with references to
+     * hidden tools removed, and the instructions built from the FULL handler map so hidden tools are filtered out of
+     * the text too.
      */
     private OfferedTools offeredTools(AiSession session) {
         JsonArray override = toolsForTest;
@@ -1685,7 +1684,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
             pollerRegistry.leave(sessionId);
             pollerJoined = false;
         }
-        OllamaMcpRegistrar registered = registrar;
+        OpenAiCompatibleMcpRegistrar registered = registrar;
         registrar = null;
         if (registered != null) {
             McpServerRegistry.deregister(registered);

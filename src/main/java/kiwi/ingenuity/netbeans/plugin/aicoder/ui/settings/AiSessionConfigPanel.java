@@ -30,14 +30,11 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaClientSessionSettings;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaContextSettingsPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionCreateSettingsPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.FormLayoutUtil;
 
-// Depends on the Ollama package for the deprecated Ollama (Local) type; removed with it.
 /**
  * Shared controls for global defaults, a session override, and a template snapshot.
  */
@@ -127,7 +124,6 @@ public final class AiSessionConfigPanel extends JPanel {
     private final GitAccessSettingsPanel git;
     // TEMPLATE and SESSION modes; null in GLOBAL.
     private final McpSteeringSettingsPanel mcpSteering;
-    private final OllamaContextSettingsPanel contextPanel;
     private final JPanel typePanelHolder = new JPanel(new BorderLayout());
     @SuppressWarnings("rawtypes")
     private AiSessionCreateSettingsPanel currentTypePanel;
@@ -141,7 +137,6 @@ public final class AiSessionConfigPanel extends JPanel {
     private String sessionId;
 
     // Non-null only in non-GLOBAL modes — group wrappers for show/hide control
-    private JPanel sessionContextGroup;
     private JPanel sessionTypeGroup;
     private TitledBorder sessionTypeBorder;
     private JComponent generalSection;
@@ -176,15 +171,7 @@ public final class AiSessionConfigPanel extends JPanel {
         c.anchor = GridBagConstraints.WEST;
         c.fill = GridBagConstraints.HORIZONTAL;
 
-        contextPanel = new OllamaContextSettingsPanel();
-
         if (mode == AiSessionConfigPanelMode.GLOBAL) {
-            // Only the OpenAI context defaults are global now. The note that session defaults live in the Default config
-            // template and tool groups in MCP templates is shown once, by the Options panel's banner.
-            JPanel openAiGroup = buildGroupPanel("OpenAI Compatible Settings");
-            GridBagConstraints oc = groupConstraints();
-            addFullTo(openAiGroup, oc, 0, contextPanel);
-            addFull(c, 0, openAiGroup);
         }
         else if (mode == AiSessionConfigPanelMode.TEMPLATE) {
             // General Settings group — visible always
@@ -218,13 +205,6 @@ public final class AiSessionConfigPanel extends JPanel {
             addFullTo(collaborationGroup, cc, 1, idleWatcher);
             addFull(c, templateRow++, collaborationGroup);
 
-            // OpenAI Compatible Settings group — hidden until an OpenAI-compatible session is loaded
-            sessionContextGroup = buildGroupPanel("OpenAI Compatible Settings");
-            GridBagConstraints oc = groupConstraints();
-            addFullTo(sessionContextGroup, oc, 0, contextPanel);
-            sessionContextGroup.setVisible(false);
-            addFull(c, templateRow++, sessionContextGroup);
-
             // AI-type-specific group — hidden until a typed session is loaded; title set dynamically
             sessionTypeBorder = BorderFactory.createTitledBorder("");
             sessionTypeGroup = new JPanel(new GridBagLayout());
@@ -252,11 +232,6 @@ public final class AiSessionConfigPanel extends JPanel {
             // OpenAI Compatible and AI-type settings share the type tab.
             JPanel typeSections = new JPanel(new GridBagLayout());
             GridBagConstraints typeConstraints = groupConstraints();
-            sessionContextGroup = buildGroupPanel("OpenAI Compatible Settings");
-            GridBagConstraints oc = groupConstraints();
-            addFullTo(sessionContextGroup, oc, 0, contextPanel);
-            sessionContextGroup.setVisible(false);
-
             sessionTypeBorder = BorderFactory.createTitledBorder("");
             sessionTypeGroup = new JPanel(new GridBagLayout());
             sessionTypeGroup.setBorder(sessionTypeBorder);
@@ -265,7 +240,6 @@ public final class AiSessionConfigPanel extends JPanel {
             addFullTo(sessionTypeGroup, tc, 0, typePanelHolder);
             sessionTypeGroup.setVisible(false);
             addFullTo(typeSections, typeConstraints, 0, sessionTypeGroup);
-            addFullTo(typeSections, typeConstraints, 1, sessionContextGroup);
             typeSection = typeSections;
             mcpSection = mcpTools;
         }
@@ -324,7 +298,6 @@ public final class AiSessionConfigPanel extends JPanel {
         if (mcpSteering != null) {
             mcpSteering.addChangeListener(listener);
         }
-        contextPanel.addChangeListener(listener);
         if (currentTypePanel != null) {
             currentTypePanel.addChangeListener(listener);
         }
@@ -335,19 +308,10 @@ public final class AiSessionConfigPanel extends JPanel {
 
     public void loadGlobal() {
         require(AiSessionConfigPanelMode.GLOBAL);
-        contextPanel.load(new OllamaClientSessionSettings());
     }
 
     public void applyGlobal() {
         require(AiSessionConfigPanelMode.GLOBAL);
-        OllamaClientSessionSettings ctx = new OllamaClientSessionSettings();
-        contextPanel.applyTo(ctx);
-        PluginSettings.setContextTrimTrigger(ctx.contextTrimTrigger().name());
-        PluginSettings.setContextTrimStrategy(ctx.contextTrimStrategy().name());
-        PluginSettings.setContextTokenThreshold(ctx.contextTokenThreshold());
-        PluginSettings.setContextTrimTargetPercent(ctx.contextTrimTargetPercent());
-        PluginSettings.setContextMaxMessages(ctx.contextMaxMessages());
-        PluginSettings.setContextPersistOnClose(ctx.contextPersistOnClose());
     }
 
     public void loadSession(AiSessionSettings settings) {
@@ -359,14 +323,6 @@ public final class AiSessionConfigPanel extends JPanel {
         boolean templateMode = mode == AiSessionConfigPanelMode.TEMPLATE;
         mcpSteering.setVisible(templateMode);
         mcpSteering.setEnabled(templateMode);
-        boolean isOpenAi = settings instanceof OllamaClientSessionSettings;
-        contextPanel.setVisible(isOpenAi);
-        if (sessionContextGroup != null) {
-            sessionContextGroup.setVisible(isOpenAi);
-        }
-        if (isOpenAi) {
-            contextPanel.load((OllamaClientSessionSettings) settings);
-        }
         replaceTypePanel(null, settings);
     }
 
@@ -376,14 +332,6 @@ public final class AiSessionConfigPanel extends JPanel {
         boolean mcpSteeringSupported = aiType != null && aiType.mcpSteeringSupport().supported();
         mcpSteering.setVisible(mcpSteeringSupported);
         mcpSteering.setEnabled(mcpSteeringSupported);
-        boolean isOpenAi = aiType != null && aiType.usesLegacyOllamaSettings();
-        contextPanel.setVisible(isOpenAi);
-        if (sessionContextGroup != null) {
-            sessionContextGroup.setVisible(isOpenAi);
-        }
-        if (isOpenAi && settings instanceof OllamaClientSessionSettings o) {
-            contextPanel.load(o);
-        }
         replaceTypePanel(aiType, settings);
     }
 
@@ -394,10 +342,6 @@ public final class AiSessionConfigPanel extends JPanel {
         if (mode == AiSessionConfigPanelMode.SESSION) {
             settings.setMcpToolConfig(values.mcpToolConfig());
             settings.setEnabledExternalRegistrationIds(values.getEnabledExternalRegistrationIds());
-        }
-        if (contextPanel != null && contextPanel.isVisible()
-                && settings instanceof OllamaClientSessionSettings) {
-            contextPanel.applyTo((OllamaClientSessionSettings) settings);
         }
         if (currentTypePanel != null && currentTypePanelSettingsClass != null
                 && currentTypePanelSettingsClass.isInstance(settings)) {

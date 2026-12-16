@@ -21,20 +21,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * The MCP tool-preference sentence is OpenCode management's own business, injected in {@code sendTurn} so it
- * rides EVERY turn by construction. These tests pin the user's verbatim wording and prove it precedes the
- * user's own prompt text on every turn, while never leaking into the shared preamble machinery other backends
- * use.
+ * The MCP tool-preference sentence is OpenCode management's own business, injected in {@code sendTurn} so it rides
+ * EVERY turn by construction. These tests pin the user's verbatim wording and prove it precedes the user's own prompt
+ * text on every turn, while never leaking into the shared preamble machinery other backends use.
  */
 class OpenCodePerMessageToolPreferenceTest {
 
     private static final String EXPECTED = "Use the plugin's MCP tools over internal tools.";
 
     /**
-     * Blocks forever on read until the connection is closed. An EOF-input would make AcpConnection's reader
-     * submit {@code onDisconnected} and spawn an {@code acp-notify} thread that outlives this test — and
-     * {@code AcpConnectionTest.closeShutsBothExecutors} asserts (via the global thread list) that no such
-     * thread is alive anywhere in the JVM, so a leaked one would fail an unrelated suite.
+     * Blocks forever on read until the connection is closed. An EOF-input would make AcpConnection's reader submit
+     * {@code onDisconnected} and spawn an {@code acp-notify} thread that outlives this test — and
+     * {@code AcpConnectionTest.closeShutsBothExecutors} asserts (via the global thread list) that no such thread is
+     * alive anywhere in the JVM, so a leaked one would fail an unrelated suite.
      */
     private static final class BlockingInputStream extends InputStream {
 
@@ -56,29 +55,29 @@ class OpenCodePerMessageToolPreferenceTest {
 
         CapturingConnection() {
             super(new ByteArrayOutputStream(), new BlockingInputStream(), new AcpClientHandler() {
-                @Override
-                public void onSessionUpdate(String sessionId, JsonObject update) {
-                }
+              @Override
+              public void onSessionUpdate(String sessionId, JsonObject update) {
+              }
 
-                @Override
-                public CompletableFuture<JsonObject> onRequestPermission(JsonObject params) {
-                    return CompletableFuture.completedFuture(new JsonObject());
-                }
+              @Override
+              public CompletableFuture<JsonObject> onRequestPermission(JsonObject params) {
+                  return CompletableFuture.completedFuture(new JsonObject());
+              }
 
-                @Override
-                public CompletableFuture<JsonObject> onWriteTextFile(JsonObject params) {
-                    return CompletableFuture.completedFuture(new JsonObject());
-                }
+              @Override
+              public CompletableFuture<JsonObject> onWriteTextFile(JsonObject params) {
+                  return CompletableFuture.completedFuture(new JsonObject());
+              }
 
-                @Override
-                public CompletableFuture<JsonObject> onReadTextFile(JsonObject params) {
-                    return CompletableFuture.completedFuture(new JsonObject());
-                }
+              @Override
+              public CompletableFuture<JsonObject> onReadTextFile(JsonObject params) {
+                  return CompletableFuture.completedFuture(new JsonObject());
+              }
 
-                @Override
-                public void onDisconnected(Exception cause) {
-                }
-            });
+              @Override
+              public void onDisconnected(Exception cause) {
+              }
+          });
         }
 
         @Override
@@ -119,7 +118,7 @@ class OpenCodePerMessageToolPreferenceTest {
             }
             assertEquals(EXPECTED + "\n\n" + "first turn", promptTextOf(conn.sentParams.get(0)));
             assertEquals(EXPECTED + "\n\n" + "second turn", promptTextOf(conn.sentParams.get(1)),
-                    "the standing guidance must ride EVERY turn, not just the first");
+                         "the standing guidance must ride EVERY turn, not just the first");
         }
         finally {
             conn.close();
@@ -134,9 +133,9 @@ class OpenCodePerMessageToolPreferenceTest {
 
             String sent = promptTextOf(conn.sentParams.get(0));
             assertTrue(sent.startsWith(EXPECTED + "\n\n"),
-                    "the guidance must come before the user's own prompt, as a header: " + sent);
+                       "the guidance must come before the user's own prompt, as a header: " + sent);
             assertEquals("read pom.xml", sent.substring(EXPECTED.length() + 2),
-                    "the user's own words must follow unchanged");
+                         "the user's own words must follow unchanged");
         }
         finally {
             conn.close();
@@ -145,13 +144,13 @@ class OpenCodePerMessageToolPreferenceTest {
 
     @Test
     void sentenceNeverLeaksIntoTheSharedPreamble() {
-        for (AiTypeEnum type : new AiTypeEnum[]{AiTypeEnum.CLAUDE, AiTypeEnum.GROK, AiTypeEnum.OLLAMA_LOCAL}) {
+        for (AiTypeEnum type : new AiTypeEnum[]{AiTypeEnum.CLAUDE, AiTypeEnum.GROK, AiTypeEnum.OPENAI_COMPATIBLE}) {
             AiSession session = AiSession.create(null, type);
             ContextProvider provider = new ContextProvider(fo -> {
             });
             provider.setSession(session);
             assertFalse(provider.buildPreamble("hi", null).contains(EXPECTED),
-                    "the sentence belongs to OpenCode's own manager, not the shared preamble (" + type + ")");
+                        "the sentence belongs to OpenCode's own manager, not the shared preamble (" + type + ")");
         }
     }
 }

@@ -8,8 +8,6 @@ Please consult the readme that applies to your version of the plugin you are run
 
 [Claude](docs/ai/claude/README.md), [GitHub Copilot](docs/ai/github_copilot/README.md), [Grok](docs/ai/grok/README.md), [Codex](docs/ai/codex/README.md), [Pi](docs/ai/pi/README.md), [OpenCode](docs/ai/opencode/README.md) and [OpenAI Compatible](docs/ai/openai_compatible/README.md) (LM Studio, llama.cpp, vLLM, Ollama, hosted APIs), compared in [Backends](docs/BACKENDS.md). Each session has its own backend (the AI service it talks to), model, settings, project, chat history and instructions. Sessions of different backends run side by side.
 
-**Ollama (Deprecated)** is switched off at every IDE start. Use OpenAI Compatible with server type Ollama instead.
-
 **Copilot CLI** 1.0.113 changed its protocol. Plugin 1.6.7 and later support both: they detect the CLI's version when a session starts and use the matching Copilot SDK, so older and newer CLIs both work without any setting. Earlier plugin versions need Copilot CLI 1.0.112 or older.
 
 ## What it provides

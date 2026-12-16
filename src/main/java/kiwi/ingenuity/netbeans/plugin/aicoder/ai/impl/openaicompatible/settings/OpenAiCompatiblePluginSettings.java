@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.prefs.Preferences;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
-import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.ollama.settings.OllamaPluginSettingsKeyEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.BaseUrls;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.OpenAiCompatibleLimits;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ServerTypeEnum;
@@ -158,8 +157,11 @@ public final class OpenAiCompatiblePluginSettings {
         prefs().putBoolean(OpenAiCompatiblePluginSettingsKeyEnum.SHOW_REASONING.key(), value);
     }
 
+    private static final String LEGACY_OLLAMA_BASE_URL = "ai.ollama_local.baseUrl";
+    private static final String LEGACY_OLLAMA_MODEL = "ai.ollama_local.model";
+
     /**
-     * One-time import of Ollama (Local)'s stored URL/model into these defaults (spec §8.1).
+     * One-time import of the legacy Ollama backend's stored URL/model into these defaults.
      */
     public static synchronized boolean importFromOllamaOnce() {
         Preferences p = prefs();
@@ -167,8 +169,8 @@ public final class OpenAiCompatiblePluginSettings {
             return false;
         }
         p.putBoolean(OpenAiCompatiblePluginSettingsKeyEnum.IMPORTED_FROM_OLLAMA.key(), true);
-        String urlKey = OllamaPluginSettingsKeyEnum.BASE_URL.key();
-        String modelKey = OllamaPluginSettingsKeyEnum.MODEL.key();
+        String urlKey = LEGACY_OLLAMA_BASE_URL;
+        String modelKey = LEGACY_OLLAMA_MODEL;
         boolean urlStored = p.get(urlKey, null) != null;
         boolean modelStored = p.get(modelKey, null) != null;
         if (urlStored) {

@@ -55,6 +55,7 @@ import org.openide.util.Exceptions;
 public class McpHookServer {
 
     private static final Logger LOG = Logger.getLogger(McpHookServer.class.getName());
+    private static final Set<String> WARNED_AI_TYPES = ConcurrentHashMap.newKeySet();
     private static final int MAX_BODY_BYTES = 10 * 1024 * 1024;
     private static final Set<String> PLUGIN_MCP_TOOL_NAMES = Set.of(McpToolEnum.allMcpNames().split(","));
 
@@ -905,6 +906,9 @@ public class McpHookServer {
 
             McpEndpointRoute route = McpEndpointRoute.parse(ex.getRequestURI().getPath());
             AiTypeEnum aiType = route.typeKey() != null ? AiTypeEnum.fromKey(route.typeKey()) : null;
+            if (aiType == null && route.typeKey() != null && WARNED_AI_TYPES.add(route.typeKey())) {
+                LOG.log(Level.WARNING, "Unknown MCP endpoint AI type {0}; treating it as absent", route.typeKey());
+            }
             // A session-addressed URL answers from that session's own tool set. An address that names no open session
             // is refused rather than served the per-type list: failing open would hand every tool to a stale client.
             AbstractAiSession routedSession = null;

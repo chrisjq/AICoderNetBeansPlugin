@@ -81,7 +81,7 @@ public final class McpToolInvoker {
                                              Map<String, Integer> duplicateCounts)
             throws McpArgumentException {
         // Logged here rather than at the HTTP entry point so in-process callers
-        // are covered too: Ollama reaches tools through OllamaMcpBridge, so its
+        // are covered too: in-process bridges reach tools directly, so their
         // calls never appeared in the log while this lived in McpHookServer.
         // Null-safe: a read-only tool needing no lock can be invoked without a
         // session, and logging must not make that path throw.
@@ -200,7 +200,7 @@ public final class McpToolInvoker {
             // reported a fabricated 0 for the result it had failed to fetch. A terse schema complaint
             // sitting between two of the model's own narrations is easy to skim past; a sentence
             // telling it what to do next is not. The malformed-tool-call recovery in
-            // OllamaAiProcessManager already ends with "call the tool again" for the same reason.
+            // This makes the corrective action explicit.
             errors.add(tool.toolName() + " was NOT called — "
                     + (missing.size() == 1
                        ? "you left out the required parameter \"" + missing.get(0) + "\""
@@ -216,7 +216,7 @@ public final class McpToolInvoker {
     /**
      * Denial message when a git tool is handed a path outside the calling session's file scope, or null when the call
      * may proceed. Applied here rather than in each of the twenty-one git tools because this is the single dispatch
-     * point every one of them passes through (the HTTP {@code tools/call} path and OllamaMcpBridge both funnel into
+     * point every one of them passes through (the HTTP {@code tools/call} path and in-process bridges both funnel into
      * {@link #invoke}), so a git tool added later inherits the check instead of having to remember it.
      * <p>
      * What is validated is the CALLER-SUPPLIED path, never the repository root that {@code GitProvider#resolveRoot}

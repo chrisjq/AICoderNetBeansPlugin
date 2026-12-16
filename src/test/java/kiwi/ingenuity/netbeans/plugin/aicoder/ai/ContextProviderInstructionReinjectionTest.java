@@ -10,17 +10,14 @@ import org.junit.jupiter.api.Test;
  * Session instructions must be delivered once, not once per IDE run.
  *
  * <p>
- * {@link ContextProvider} is recreated every time a session is opened, so its
- * in-memory record of what it had already sent did not survive a restart. An
- * ON_FIRST_REQUEST session therefore re-sent its instructions on the first
- * message of every run — while ON_START did not, because its guard
- * ({@code startupInstructionsInjected}) was persisted with the session. The
- * delivered text is now persisted too, so both modes behave the same way across
- * restarts.
+ * {@link ContextProvider} is recreated every time a session is opened, so its in-memory record of what it had already
+ * sent did not survive a restart. An ON_FIRST_REQUEST session therefore re-sent its instructions on the first message
+ * of every run — while ON_START did not, because its guard ({@code startupInstructionsInjected}) was persisted with the
+ * session. The delivered text is now persisted too, so both modes behave the same way across restarts.
  *
  * <p>
- * A restart is simulated by building a second {@link ContextProvider} over the
- * same {@link AiSession}: that is exactly what reopening a session does.
+ * A restart is simulated by building a second {@link ContextProvider} over the same {@link AiSession}: that is exactly
+ * what reopening a session does.
  */
 class ContextProviderInstructionReinjectionTest {
 
@@ -65,9 +62,9 @@ class ContextProviderInstructionReinjectionTest {
         String preamble = secondRun.buildPreamble("hello again", INSTRUCTIONS);
 
         assertFalse(preamble.contains(HEADING),
-                "instructions were already delivered before the restart: " + preamble);
+                    "instructions were already delivered before the restart: " + preamble);
         assertFalse(secondRun.consumeSessionInstructionsInjected(),
-                "and the \"Session Instructions Sent\" notice must not fire again");
+                    "and the \"Session Instructions Sent\" notice must not fire again");
     }
 
     @Test
@@ -96,14 +93,14 @@ class ContextProviderInstructionReinjectionTest {
         String preamble = providerOver(session).buildPreamble("hello", INSTRUCTIONS);
 
         assertFalse(preamble.contains(HEADING),
-                "ON_START already delivered these at startup: " + preamble);
+                    "ON_START already delivered these at startup: " + preamble);
     }
 
     @Test
     void ollamaSignalsDeliveryWithoutInjectingAndStillHonoursTheRestartGuard() {
         // Ollama pins identity/instructions into broker slots rather than the
         // preamble, so it reports delivery for the UI notice but injects nothing.
-        AiSession session = AiSession.create(null, AiTypeEnum.OLLAMA_LOCAL);
+        AiSession session = AiSession.create(null, AiTypeEnum.OPENAI_COMPATIBLE);
         ContextProvider firstRun = providerOver(session);
 
         String preamble = firstRun.buildPreamble("hello", INSTRUCTIONS);
@@ -114,7 +111,7 @@ class ContextProviderInstructionReinjectionTest {
         ContextProvider secondRun = providerOver(session);
         secondRun.buildPreamble("hello again", INSTRUCTIONS);
         assertFalse(secondRun.consumeSessionInstructionsInjected(),
-                "the restart guard applies to the pinned-slot path too");
+                    "the restart guard applies to the pinned-slot path too");
     }
 
     @Test
@@ -128,6 +125,6 @@ class ContextProviderInstructionReinjectionTest {
 
         provider.buildPreamble("second", INSTRUCTIONS);
         assertFalse(provider.consumeSessionInstructionsInjected(),
-                "within a run the in-memory record already prevented this");
+                    "within a run the in-memory record already prevented this");
     }
 }

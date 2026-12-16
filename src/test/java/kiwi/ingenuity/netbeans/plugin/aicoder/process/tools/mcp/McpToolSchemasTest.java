@@ -2,10 +2,10 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp;
 
 import com.google.gson.JsonObject;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class McpToolSchemasTest {
 
@@ -40,7 +40,7 @@ class McpToolSchemasTest {
 
     @Test
     void applyWithoutCredentialsLeavesSchemaClean() {
-        JsonObject tool = McpToolSchemas.applyCredentialsIfRequested(toolWithInputSchema(), AiTypeEnum.OLLAMA_LOCAL.getMcpOptions());
+        JsonObject tool = McpToolSchemas.applyCredentialsIfRequested(toolWithInputSchema(), AiTypeEnum.OPENAI_COMPATIBLE.getMcpOptions());
         assertFalse(requiredContains(tool, "sessionId"));
         assertFalse(requiredContains(tool, "secretKey"));
         assertFalse(tool.getAsJsonObject("inputSchema").getAsJsonObject("properties").has("sessionId"));

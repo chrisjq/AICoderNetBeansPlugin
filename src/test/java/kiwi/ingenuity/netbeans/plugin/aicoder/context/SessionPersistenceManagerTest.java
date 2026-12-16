@@ -1,5 +1,8 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.context;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,9 +33,31 @@ class SessionPersistenceManagerTest {
     }
 
     @Test
+    void removedOllamaSessionIsSkippedWhileValidSessionSurvives() throws IOException {
+        SessionPersistenceManager manager = mgr();
+        AiSession valid = AiSession.create("/projects/Valid", AiTypeEnum.CLAUDE);
+        manager.save(valid);
+        Path store = tmp.resolve("sessions.json");
+        JsonArray entries = JsonParser.parseString(Files.readString(store)).getAsJsonArray();
+        for (String type : List.of("OLLAMA_LOCAL", "ollama_local", "UNKNOWN_BACKEND")) {
+            JsonObject obsolete = entries.get(0).getAsJsonObject().deepCopy();
+            obsolete.addProperty("id", "obsolete-" + type);
+            obsolete.addProperty("aiType", type);
+            entries.add(obsolete);
+        }
+        Files.writeString(store, entries.toString());
+
+        List<AiSession> loaded = assertDoesNotThrow(manager::loadAll);
+        assertEquals(1, loaded.size());
+        assertEquals(valid.id(), loaded.get(0).id());
+        assertEquals(AiTypeEnum.CLAUDE, loaded.get(0).aiType());
+        assertEquals(1, manager.loadAll().size(), "repeated loads also skip unknown types");
+    }
+
+    @Test
     void saveAndLoadRoundtrip() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
         m.save(s);
         List<AiSession> all = m.loadAll();
         assertEquals(1, all.size());
@@ -44,7 +69,7 @@ class SessionPersistenceManagerTest {
     @Test
     void deleteRemovesSessionAndHistoryFile() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/X", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/X", AiTypeEnum.CLAUDE);
         m.save(s);
         Path hist = m.historyPath(s.id());
         Files.createDirectories(hist.getParent());
@@ -66,7 +91,7 @@ class SessionPersistenceManagerTest {
     @Test
     void modelRoundtrips() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
         ((AiModelSessionSettings) s.settings()).setModel("claude-opus-4-8");
         m.save(s);
         List<AiSession> all = m.loadAll();
@@ -79,7 +104,7 @@ class SessionPersistenceManagerTest {
     @Test
     void sessionInstructionsRoundtrip() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
         s.settings().setSessionInstructions("always answer in haiku");
         m.save(s);
         List<AiSession> all = m.loadAll();
@@ -90,7 +115,7 @@ class SessionPersistenceManagerTest {
     @Test
     void startupInstructionDeliveryDefaultsPersist() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
 
         assertEquals(SessionInstructionsDeliveryEnum.ON_FIRST_REQUEST, s.sessionInstructionsDelivery());
         assertFalse(s.isStartupInstructionsInjected());
@@ -105,7 +130,7 @@ class SessionPersistenceManagerTest {
     @Test
     void startupInstructionsDeliveryStateRoundtrips() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
         s.setSessionInstructionsDelivery(SessionInstructionsDeliveryEnum.ON_START);
         s.setStartupInstructionsInjected(true);
 
@@ -119,7 +144,7 @@ class SessionPersistenceManagerTest {
     @Test
     void allowWebRequestsRoundtrips() throws IOException {
         SessionPersistenceManager m = mgr();
-        AiSession s = AiSession.create("/projects/MyApp", kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE);
+        AiSession s = AiSession.create("/projects/MyApp", AiTypeEnum.CLAUDE);
         s.settings().setAllowWebRequests(true);
         s.settings().setAllowWebRequestAccess(WebRequestAccessOptionEnum.HEADERS, false);
         m.save(s);
@@ -127,7 +152,7 @@ class SessionPersistenceManagerTest {
         assertEquals(1, all.size());
         assertEquals(true, all.get(0).settings().allowWebRequests());
         assertEquals(false, all.get(0).settings().allowWebRequestAccess(
-                WebRequestAccessOptionEnum.HEADERS));
+                     WebRequestAccessOptionEnum.HEADERS));
     }
 
     @Test
@@ -200,7 +225,7 @@ class SessionPersistenceManagerTest {
         assertTrue(Files.exists(intactA.resolve("nested").resolve("junk.txt")));
         assertTrue(Files.isDirectory(intactB), "second history dir must survive too");
         assertTrue(Files.exists(tmp.resolve("sessions.json")),
-                "the fresh (empty) index IS still written — future deletes sweep normally again");
+                   "the fresh (empty) index IS still written — future deletes sweep normally again");
         assertTrue(m.loadAll().isEmpty());
     }
 
@@ -219,7 +244,7 @@ class SessionPersistenceManagerTest {
         m.delete("never-existed");
 
         assertFalse(Files.exists(ghost),
-                "with an existing empty index the orphan sweep must run exactly as before");
+                    "with an existing empty index the orphan sweep must run exactly as before");
     }
 
     @Test

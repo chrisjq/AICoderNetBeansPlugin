@@ -85,6 +85,7 @@ class TemplatePersistenceManagerTest {
         TemplatePersistenceManager manager = new TemplatePersistenceManager(temp);
         AiSessionSettings config = populatedSettings();
         ConfigTemplate saved = ConfigTemplate.create("Fast", config);
+        assertFalse(saved.toJson().has("aiType"), "config templates are backend-neutral");
         manager.save(saved);
 
         ConfigTemplate loaded = manager.loadConfigTemplates().stream()

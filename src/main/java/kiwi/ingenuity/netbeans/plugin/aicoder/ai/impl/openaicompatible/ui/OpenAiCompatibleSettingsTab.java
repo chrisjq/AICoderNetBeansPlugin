@@ -1,6 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -101,7 +102,7 @@ public final class OpenAiCompatibleSettingsTab implements SettingsTab {
         addRow(c, row, "", detected.component());
     }
 
-    private int addRow(GridBagConstraints c, int row, String label, java.awt.Component field) {
+    private int addRow(GridBagConstraints c, int row, String label, Component field) {
         c.gridy = row;
         c.gridx = 0;
         c.fill = GridBagConstraints.NONE;
@@ -193,8 +194,8 @@ public final class OpenAiCompatibleSettingsTab implements SettingsTab {
     }
 
     /**
-     * Fills the form from the stored defaults, then runs the one-time Ollama (local) import in the background; when it
-     * imported something the form shows the imported values and "Imported from Ollama (local)".
+     * Fills the form from the stored defaults, then runs the one-time legacy Ollama settings import in the background;
+     * when it imported something the form shows the imported values and "Imported from legacy Ollama settings".
      */
     @Override
     public void load() {
@@ -207,7 +208,7 @@ public final class OpenAiCompatibleSettingsTab implements SettingsTab {
                         if (Boolean.TRUE.equals(imported)) {
                             SwingUtilities.invokeLater(() -> {
                                 fillFromSettings();
-                                noteLabel.setText("Imported from Ollama (local)");
+                                noteLabel.setText("Imported from legacy Ollama settings");
                             });
                         }
                         return imported;
