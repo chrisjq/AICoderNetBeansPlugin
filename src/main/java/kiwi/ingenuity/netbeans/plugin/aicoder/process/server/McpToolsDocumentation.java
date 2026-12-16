@@ -3,13 +3,28 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.process.server;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import kiwi.ingenuity.netbeans.plugin.aicoder.FeatureEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpInstructionOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpSectionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolPropertyEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamSpec;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolDescriptor;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalToolSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolHandlerFactory;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolSchemaKeyEnum;
@@ -23,6 +38,17 @@ public final class McpToolsDocumentation {
             = EnumSet.of(McpInstructionOptionEnum.TOOL_INSTRUCTION);
 
     public static String buildHtml() {
+        return buildHtml(ExternalToolRegistry.getDefault(), FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled(),
+                         PluginSettings.isAllowExternalMcpTools());
+    }
+
+    static String buildHtml(ExternalToolRegistry registry, boolean featureEnabled, boolean switchEnabled) {
+        return buildHtml(registry.snapshot(), module -> registry.statusOf(module) == ExternalModuleStatus.APPROVED,
+                         featureEnabled, switchEnabled);
+    }
+
+    static String buildHtml(ExternalToolSnapshot snapshot, Predicate<ExternalModuleSnapshot> approved,
+                            boolean featureEnabled, boolean switchEnabled) {
         Map<McpToolEnum, McpToolInterface> handlers = ToolHandlerFactory.getToolHandlers(null);
         Map<McpSectionEnum, StringBuilder> sections = new LinkedHashMap<>();
         for (McpSectionEnum section : McpSectionEnum.values()) {
@@ -36,7 +62,7 @@ public final class McpToolsDocumentation {
             JsonObject schema = handler.schema(DOCUMENTATION_OPTIONS);
             removeCredentials(schema);
             String description = schema.has(ToolSchemaKeyEnum.DESCRIPTION.key())
-                    ? schema.get(ToolSchemaKeyEnum.DESCRIPTION.key()).getAsString() : "";
+                                 ? schema.get(ToolSchemaKeyEnum.DESCRIPTION.key()).getAsString() : "";
             StringBuilder section = sections.get(handler.section());
             section.append("<h3>").append(escape(tool.toolName())).append("</h3>");
             if (!description.isBlank()) {
@@ -53,7 +79,64 @@ public final class McpToolsDocumentation {
                         .append(entry.getValue());
             }
         }
+        if (featureEnabled && switchEnabled) {
+            appendPluginTools(html, snapshot, approved);
+        }
         return html.append("</body></html>").toString();
+    }
+
+    private static void appendPluginTools(StringBuilder html, ExternalToolSnapshot snapshot,
+                                          Predicate<ExternalModuleSnapshot> approved) {
+        List<Registration> registrations = new ArrayList<>();
+        for (ExternalModuleSnapshot module : snapshot.modules()) {
+            if (approved.test(module)) {
+                for (ExternalRegistrationSnapshot registration : module.registrations()) {
+                    if (registration.valid() && registration.descriptor() != null) {
+                        registrations.add(new Registration(module, registration));
+                    }
+                }
+            }
+        }
+        registrations.sort(Comparator.comparing(item -> item.registration().id()));
+        if (registrations.isEmpty()) {
+            return;
+        }
+        html.append("<h2>Plugin tools</h2>");
+        for (Registration item : registrations) {
+            ExternalToolDescriptor descriptor = item.registration().descriptor();
+            html.append("<h3>").append(escape(item.registration().displayName())).append(" — ")
+                    .append(escape(item.module().moduleDisplayName())).append(" (")
+                    .append(escape(item.module().codeNameBase())).append(")</h3>")
+                    .append("<p>").append(escape(descriptor.description())).append("</p>");
+            for (ExternalToolSpec tool : descriptor.tools()) {
+                html.append("<h4>").append(escape(descriptor.id() + "_" + tool.name()))
+                        .append(" (").append(escape(tool.kind().jsonName())).append(")</h4>")
+                        .append("<p>").append(escape(tool.description())).append("</p>");
+                if (tool.kind() == ExternalToolKind.ACTION) {
+                    html.append("<p>Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.</p>");
+                }
+                if (tool.parameters().isEmpty()) {
+                    html.append("<p>No parameters.</p>");
+                }
+                else {
+                    html.append("<ul>");
+                    for (ExternalParamSpec parameter : tool.parameters()) {
+                        html.append("<li><b>").append(escape(parameter.name())).append("</b> - ")
+                                .append(escape(parameter.description())).append(" (")
+                                .append(escape(parameter.type().jsonName()));
+                        if (parameter.required()) {
+                            html.append(", required");
+                        }
+                        html.append(")</li>");
+                    }
+                    html.append("</ul>");
+                }
+            }
+        }
+    }
+
+    private record Registration(ExternalModuleSnapshot module, ExternalRegistrationSnapshot registration) {
+
     }
 
     private static void appendProperties(StringBuilder html, JsonObject schema) {
@@ -64,7 +147,7 @@ public final class McpToolsDocumentation {
             return;
         }
         JsonArray required = input.has(ToolSchemaKeyEnum.REQUIRED.key())
-                ? input.getAsJsonArray(ToolSchemaKeyEnum.REQUIRED.key()) : null;
+                             ? input.getAsJsonArray(ToolSchemaKeyEnum.REQUIRED.key()) : null;
         html.append("<ul>");
         for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
             JsonObject property = entry.getValue().getAsJsonObject();

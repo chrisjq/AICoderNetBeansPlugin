@@ -227,7 +227,7 @@ public final class ExternalToolDescriptorParser {
                 errors.add(where + " kind \"exec\" is not allowed: external tools cannot run commands");
             }
             else {
-                errors.add(where + " kind \"" + text + "\" is not allowed; kind must be \"read\" or \"write\"");
+                errors.add(where + " kind \"" + text + "\" is not allowed; kind must be \"read\", \"write\" or \"action\"");
             }
         }
         return kind;

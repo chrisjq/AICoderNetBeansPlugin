@@ -9,7 +9,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -19,6 +18,7 @@ import javax.swing.JPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolApprovals;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
@@ -155,10 +155,19 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
 
         box.add(line("Status: " + statusText(status) + "   Fingerprint: " + fingerprintPreview(module.fingerprint())));
         for (ExternalRegistrationSnapshot registration : module.registrations()) {
-            box.add(line(registration.displayName() + " (id: " + registration.id() + ")"));
+            box.add(detailLine(registration.displayName() + " (id: " + registration.id() + ")", 0));
+            box.add(detailLine(registration.description(), 0));
             if (registration.valid() && registration.descriptor() != null) {
                 for (ExternalToolSpec tool : registration.descriptor().tools()) {
-                    box.add(line("    " + toolLine(tool)));
+                    box.add(toolHeading(registration.id() + "_" + tool.name() + " (" + tool.kind().jsonName() + ")"));
+                    box.add(detailLine(tool.description(), 32));
+                    if (tool.kind() == ExternalToolKind.ACTION) {
+                        box.add(detailLine("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.", 32));
+                    }
+                    for (var parameter : tool.parameters()) {
+                        box.add(detailLine("– " + parameter.name() + " (" + parameter.type().jsonName() + ", "
+                                + (parameter.required() ? "required" : "optional") + ") — " + parameter.description(), 32));
+                    }
                 }
             }
             else {
@@ -168,14 +177,18 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JButton approve = new JButton("Approve");
-        approve.setEnabled(status != ExternalModuleStatus.INVALID && !module.fingerprint().isEmpty());
-        approve.addActionListener(e -> approve(module));
-        JButton revoke = new JButton("Revoke");
-        revoke.setEnabled(workingApprovals.hasApproval(module.codeNameBase()));
-        revoke.addActionListener(e -> revoke(module));
-        buttons.add(approve);
-        buttons.add(revoke);
+        if (status == ExternalModuleStatus.APPROVED
+                || (status == ExternalModuleStatus.INVALID && workingApprovals.hasApproval(module.codeNameBase()))) {
+            JButton revoke = new JButton("Revoke");
+            revoke.addActionListener(e -> revoke(module));
+            buttons.add(revoke);
+        }
+        else {
+            JButton approve = new JButton("Approve");
+            approve.setEnabled(status != ExternalModuleStatus.INVALID && !module.fingerprint().isEmpty());
+            approve.addActionListener(e -> approve(module));
+            buttons.add(approve);
+        }
         box.add(buttons);
         return box;
     }
@@ -201,6 +214,7 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
 
     private static JLabel line(String text) {
         JLabel label = new JLabel(text);
+        label.putClientProperty("html.disable", true);
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;
     }
@@ -225,11 +239,23 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
         return fingerprint.substring(0, Math.min(FINGERPRINT_PREVIEW_LENGTH, fingerprint.length()));
     }
 
-    private static String toolLine(ExternalToolSpec tool) {
-        String params = tool.parameters().isEmpty() ? "no parameters"
-                        : tool.parameters().stream()
-                        .map(p -> p.name() + " (" + p.type().jsonName() + ")")
-                        .collect(Collectors.joining(", "));
-        return tool.name() + " [" + tool.kind().jsonName() + "]: " + params;
+    private static JLabel toolHeading(String text) {
+        JLabel label = new JLabel("<html><body style='width:504px'>• <b>" + escapeHtml(text) + "</b></body></html>");
+        label.setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 0));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private static JLabel detailLine(String text, int indent) {
+        JLabel label = new JLabel("<html><body style='width:" + (520 - indent) + "px'>"
+                + escapeHtml(text) + "</body></html>");
+        label.setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 0));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
     }
 }

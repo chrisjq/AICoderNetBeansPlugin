@@ -2,7 +2,9 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.lang.reflect.Method;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
@@ -16,12 +18,79 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamSpec;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamType;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class McpToolSettingsPanelTest {
+
+    @Test
+    void actionToolShowsItsKindAndWarningWhileReadDoesNot() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                McpToolSettingsPanel panel = new McpToolSettingsPanel();
+                Method method = McpToolSettingsPanel.class.getDeclaredMethod("addExternalToolDetails", String.class, ExternalToolSpec.class);
+                method.setAccessible(true);
+                method.invoke(panel, "notes", new ExternalToolSpec("SaveNote", "Save a note", ExternalToolKind.ACTION, List.of()));
+                method.invoke(panel, "notes", new ExternalToolSpec("ReadNote", "Read a note", ExternalToolKind.READ, List.of()));
+                List<String> labels = new ArrayList<>();
+                collectActionLabels(panel, labels);
+                assertTrue(labels.stream().anyMatch(text -> text.contains("• <b>notes_SaveNote (action)</b>")));
+                assertEquals(1, labels.stream().filter(text -> text.contains("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.")).count());
+            }
+            catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    @Test
+    void externalToolHasOneEscapedBulletAndNoParameterLabels() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                McpToolSettingsPanel panel = new McpToolSettingsPanel();
+                Method method = McpToolSettingsPanel.class.getDeclaredMethod("addExternalToolDetails", String.class, ExternalToolSpec.class);
+                method.setAccessible(true);
+                ExternalToolSpec tool = new ExternalToolSpec("SaveNote", "<b>Tool & description</b>", ExternalToolKind.ACTION,
+                                                             List.of(new ExternalParamSpec("note", ExternalParamType.STRING, true, "<i>Note</i>"),
+                                                                     new ExternalParamSpec("tag", ExternalParamType.STRING, false, "Optional tag")));
+                method.invoke(panel, "notes", tool);
+                var field = McpToolSettingsPanel.class.getDeclaredField("externalRows");
+                field.setAccessible(true);
+                Container rows = (Container) field.get(panel);
+                assertEquals(2, rows.getComponentCount(), "one tool bullet and one action warning");
+                JLabel heading = (JLabel) rows.getComponent(0);
+                assertTrue(heading.getText().contains("• <b>notes_SaveNote (action)</b> — &lt;b&gt;Tool &amp; description&lt;/b&gt;"));
+                assertTrue(heading.getText().contains("width:504px"));
+                assertEquals(16, heading.getInsets().left);
+                JLabel warning = (JLabel) rows.getComponent(1);
+                assertTrue(warning.getText().contains("cannot preview or undo it."));
+                assertEquals(32, warning.getInsets().left);
+                List<String> labels = new ArrayList<>();
+                collectActionLabels(rows, labels);
+                assertFalse(labels.stream().anyMatch(text -> text.contains("note (string") || text.contains("tag (string")));
+            }
+            catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private static void collectActionLabels(Container parent, List<String> labels) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JLabel label) {
+                labels.add(label.getText());
+            }
+            if (component instanceof Container child) {
+                collectActionLabels(child, labels);
+            }
+        }
+    }
 
     @Test
     void groupConfigSettingsAreHiddenWhileTheGroupIsOffAndShownAgainWhenOn() throws Exception {

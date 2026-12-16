@@ -14,14 +14,30 @@ public record PermissionEvent(
         String newString, // Edit: replacement text
         String writeContent, // Write: full file content
         boolean replaceAll, // Edit: replace every occurrence, not just the first
-        CompletableFuture<PermissionDecision> response
+        CompletableFuture<PermissionDecision> response,
+        String displayLabel
         ) implements AiProcessEvent {
 
     /**
-     * Single-replacement Edit or a Write — the shape every caller other than Claude's Edit hook produces.
+     * Creates a permission request with the operation name as its display label.
      */
     public PermissionEvent(String toolName, String filePath, String oldString, String newString,
-            String writeContent, CompletableFuture<PermissionDecision> response) {
-        this(toolName, filePath, oldString, newString, writeContent, false, response);
+                           String writeContent, boolean replaceAll, CompletableFuture<PermissionDecision> response) {
+        this(toolName, filePath, oldString, newString, writeContent, replaceAll, response, null);
+    }
+
+    /**
+     * Single-replacement Edit or a Write.
+     */
+    public PermissionEvent(String toolName, String filePath, String oldString, String newString,
+                           String writeContent, CompletableFuture<PermissionDecision> response) {
+        this(toolName, filePath, oldString, newString, writeContent, false, response, null);
+    }
+
+    /**
+     * Returns the user-facing tool label, falling back to the operation name.
+     */
+    public String label() {
+        return displayLabel == null || displayLabel.isBlank() ? toolName : displayLabel;
     }
 }

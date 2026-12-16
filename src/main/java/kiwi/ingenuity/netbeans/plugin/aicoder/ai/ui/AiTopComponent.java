@@ -2881,9 +2881,9 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
 
     private void showPermissionDiff(PermissionEvent pe) {
         if (infoBar.isAutoAccept()) {
-            LOG.log(Level.INFO, "Auto-accepted: {0} {1}", new Object[]{pe.toolName(), pe.filePath()});
+            LOG.log(Level.INFO, "Auto-accepted: {0} {1}", new Object[]{pe.label(), pe.filePath()});
             assistantStream.closeAndDrawNow();
-            assistantStream.showSystemNotice(NotificationUtil.formatAutoAccepted(pe.toolName(), shortPath(pe.filePath())));
+            assistantStream.showSystemNotice(NotificationUtil.formatAutoAccepted(pe.label(), shortPath(pe.filePath())));
             pe.response().complete(PermissionDecision.allowed());
             return;
         }
@@ -2912,7 +2912,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
                 SwingUtilities.invokeLater(() -> {
                     clearPendingDiffAndRefreshInput();
                     assistantStream.showSystemNotice(
-                            NotificationUtil.formatPermissionDenied(pe.toolName(), shortPath(fp),
+                            NotificationUtil.formatPermissionDenied(pe.label(), shortPath(fp),
                                                                     "could not read file for diff preview"));
                     if (!pe.response().isDone()) {
                         pe.response().complete(PermissionDecision.denied("Could not read file for diff preview"));
@@ -2940,7 +2940,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
         switch (decision.outcome()) {
             case DENY -> {
                 LOG.log(Level.WARNING, "Permission denied for {0}: {1}", new Object[]{fp, decision.reason()});
-                assistantStream.showSystemNotice(NotificationUtil.formatPermissionDenied(pe.toolName(), shortPath(fp), decision.reason()));
+                assistantStream.showSystemNotice(NotificationUtil.formatPermissionDenied(pe.label(), shortPath(fp), decision.reason()));
                 pe.response().complete(PermissionDecision.denied(decision.reason()));
                 clearPendingDiffAndRefreshInput();
                 return;
@@ -2964,7 +2964,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
 
         diffShownForCurrentTurn = true;
         assistantStream.closeAndDrawNow();
-        conversationPanel.addSystemMessage(NotificationUtil.formatToolActionQuestion(pe.toolName(), shortPath(fp)));
+        conversationPanel.addSystemMessage(NotificationUtil.formatToolActionQuestion(pe.label(), shortPath(fp)));
         final Runnable canceller = () -> pe.response().complete(PermissionDecision.denied("Permission request cancelled"));
         pendingResponseCancellers.add(canceller);
 
@@ -2990,7 +2990,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
                     pendingResponseCancellers.remove(canceller);
                     pe.response().complete(PermissionDecision.allowed());
                     clearPendingDiffAndRefreshInput();
-                    assistantStream.showSystemNotice(NotificationUtil.formatFileAcceptedTool(pe.toolName(), shortPath(fp)));
+                    assistantStream.showSystemNotice(NotificationUtil.formatFileAcceptedTool(pe.label(), shortPath(fp)));
                     new Timer((int) TimeoutEnum.ACCEPTED_DIFF_REFRESH_DELAY_MILLIS.millis(),
                               ev -> FileUtils.refreshAfterWrite(fp)) {
                         {
@@ -3006,7 +3006,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
                     pendingResponseCancellers.remove(canceller);
                     pe.response().complete(PermissionDecision.denied(message));
                     clearPendingDiffAndRefreshInput();
-                    assistantStream.showSystemNotice(NotificationUtil.formatFileRejectedTool(pe.toolName(), shortPath(fp), message));
+                    assistantStream.showSystemNotice(NotificationUtil.formatFileRejectedTool(pe.label(), shortPath(fp), message));
                 }
             });
             openDiffs.add(diff);

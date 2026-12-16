@@ -2,8 +2,6 @@
 
 # v1 contract reference
 
-**This feature is currently disabled and still being built.** It is not available in a released plugin yet.
-
 See also: [Using external tools](USING.md) · [Authoring an external tool](AUTHORING.md)
 
 This page is the exact contract for a descriptor version 1 registration. A registration is one folder under `AiCoder/McpTools/v1/`, with a handler instance. Its JSON descriptor is a resource in the handler's jar.
@@ -41,7 +39,7 @@ An invalid registration loads nothing.
 |---|---|---|
 | `name` | string | Bare tool name. |
 | `description` | string | At most 1,000 characters. |
-| `kind` | string | `read` or `write`. Any other value is invalid. |
+| `kind` | string | `read`, `write` or `action`. Any other value is invalid. |
 | `parameters` | array | May be empty. |
 
 ### Parameter object
@@ -110,7 +108,9 @@ There is no session id, secret key, trusted root or permission flag in the reque
 
 A handler returns exactly one JSON object. Unknown response fields are ignored.
 
-### Read
+### Read and action
+
+Reads and actions return text or an error. A proposal is invalid for either kind.
 
 ```json
 {"text": "..."}
@@ -123,6 +123,10 @@ A handler returns exactly one JSON object. Unknown response fields are ignored.
 ```
 
 A thrown exception is reported as text beginning with `Error:` and never includes a stack trace. A refusal is a normal result.
+
+### Action confirmation
+
+An action changes something outside files, such as a database or service. After checking its arguments, AI Coder shows an **Allow/Deny** prompt labelled with the wire name and module, including the tool description and arguments. The prompt follows the session's auto-accept rule. Denying the call returns an error without running the handler. AI Coder cannot preview or undo an action's effects.
 
 ### Write
 
@@ -159,7 +163,7 @@ These are guaranteed minimums. They may rise in v1, but not fall.
 | Item | Minimum |
 |---|---|
 | Read timeout | 30 seconds |
-| Write timeout | 120 seconds |
+| Write or action timeout | 120 seconds |
 | Result size | 256 KB |
 | Each argument | 64 KB |
 | Plugin description | 300 characters |
@@ -167,11 +171,13 @@ These are guaranteed minimums. They may rise in v1, but not fall.
 | Parameter description | 300 characters |
 | Wire name | 31 characters |
 
-A read result over 256 KB in UTF-8 is stored in the session's tool results and a pointer with its byte size and absolute path is returned. If the session or spool file is unavailable, AI Coder returns an error asking for a smaller result.
+A read or action result over 256 KB in UTF-8 is stored in the session's tool results and a pointer with its byte size and absolute path is returned. If the session or spool file is unavailable, AI Coder returns an error asking for a smaller result.
 
-A tool that times out is suspended: a write tool on its first timeout, a read tool after three timeouts in a row. Pressing **Apply** in **Options → AI Coder → MCP Tools → External plugins** clears all suspensions.
+A tool that times out is suspended: a write or action tool on its first timeout, a read tool after three timeouts in a row. Pressing **Apply** in **Options → AI Coder → External Plugins** clears all suspensions.
 
 ## Compatibility
+
+Older AI Coder versions that do not recognise `action` show a registration containing it as invalid. The contributing plugin still loads.
 
 - v1 stays supported for the life of the feature. A breaking change is a new folder version, not a change to v1.
 - Within v1, additions are optional request fields under `ext`, and AI Coder ignores unknown response fields. No new descriptor fields, parameter types, kinds or required request fields will be added to v1.

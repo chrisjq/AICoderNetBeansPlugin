@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.ConfirmEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionDecision;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
@@ -75,6 +76,82 @@ class ExternalToolAdapterTest {
         String result = run(tool, args("query", "x"), request -> "{\"text\":\"found it\"}");
 
         assertEquals("found it", result);
+    }
+
+    @Test
+    void actionAsksBeforeRunningAndReturnsText() {
+        ExternalToolSpec tool = actionTool();
+        AtomicInteger calls = new AtomicInteger();
+        FakeSession allowed = new FakeSession(SESSION_ID, event -> {
+                                          if (event instanceof ConfirmEvent confirm) {
+                                              assertEquals("demo_change (Demo)", confirm.toolName());
+                                              assertFalse(confirm.requireExplicitApproval());
+                                              assertTrue(confirm.displayText().contains("Change something"));
+                                              assertTrue(confirm.displayText().contains("query: hello"));
+                                              assertNull(confirm.filePath());
+                                              confirm.response().complete(PermissionDecision.allowed());
+                                          }
+                                      });
+        String result = adapter.call(server, allowed, "Demo", descriptor(tool), tool, args("query", "hello"),
+                                     r -> {
+                                         calls.incrementAndGet();
+                                         return "{\"text\":\"done\"}";
+                                     }, NO_ROOTS);
+        assertEquals("done", result);
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void deniedActionNeverRunsHandler() {
+        ExternalToolSpec tool = actionTool();
+        AtomicInteger calls = new AtomicInteger();
+        FakeSession denied = new FakeSession(SESSION_ID, event -> {
+                                         if (event instanceof ConfirmEvent confirm) {
+                                             confirm.response().complete(PermissionDecision.denied("not now"));
+                                         }
+                                     });
+        String result = adapter.call(server, denied, "Demo", descriptor(tool), tool, args("query", "x"),
+                                     r -> {
+                                         calls.incrementAndGet();
+                                         return "{\"text\":\"done\"}";
+                                     }, NO_ROOTS);
+        assertEquals("Error: the user denied demo_change: not now", result);
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    void actionCannotReturnProposal() {
+        ExternalToolSpec tool = actionTool();
+        FakeSession allowed = new FakeSession(SESSION_ID, event -> {
+                                          if (event instanceof ConfirmEvent confirm) {
+                                              confirm.response().complete(PermissionDecision.allowed());
+                                          }
+                                      });
+        assertEquals("Error: demo_change returned an invalid response",
+                     adapter.call(server, allowed, "Demo", descriptor(tool), tool, args("query", "x"),
+                                  r -> "{\"proposal\":{\"edits\":[]}}", NO_ROOTS));
+    }
+
+    @Test
+    void actionSuspendsAfterFirstTimeout() {
+        ExternalToolSpec tool = actionTool();
+        FakeSession allowed = new FakeSession(SESSION_ID, event -> {
+                                          if (event instanceof ConfirmEvent confirm) {
+                                              confirm.response().complete(PermissionDecision.allowed());
+                                          }
+                                      });
+        ExternalToolAdapter quick = new ExternalToolAdapter(key -> pool, 2_000L, 500L);
+        assertEquals("Error: demo_change timed out",
+                     quick.call(server, allowed, "Demo", descriptor(tool), tool, args("query", "x"),
+                                r -> slowReply(), NO_ROOTS));
+        assertEquals(1, slowStarts.get());
+        assertEquals("Error: demo_change is suspended after repeated timeouts",
+                     quick.call(server, allowed, "Demo", descriptor(tool), tool, args("query", "x"),
+                                r -> "{\"text\":\"done\"}", NO_ROOTS));
+    }
+
+    private static ExternalToolSpec actionTool() {
+        return new ExternalToolSpec("change", "Change something", ExternalToolKind.ACTION, List.of(text("query", true)));
     }
 
     @Test
@@ -583,9 +660,11 @@ class ExternalToolAdapterTest {
         Files.writeString(target, "a");
         ExternalToolSpec tool = writeTool(filePath("target"));
         List<String> shown = new ArrayList<>();
+        List<String> operations = new ArrayList<>();
         FakeSession withListener = new FakeSession(SESSION_ID, event -> {
                                                if (event instanceof PermissionEvent permission) {
-                                                   shown.add(permission.toolName());
+                                                   shown.add(permission.label());
+                                                   operations.add(permission.toolName());
                                                    permission.response().complete(PermissionDecision.denied("not now"));
                                                }
                                            });
@@ -605,6 +684,7 @@ class ExternalToolAdapterTest {
                      r -> reply.toString(), NO_ROOTS);
 
         assertEquals(List.of("demo_rewrite (Demo)"), shown);
+        assertEquals(List.of("Edit"), operations);
     }
 
     private static ExternalToolDescriptor descriptorWithTools(ExternalToolSpec... tools) {

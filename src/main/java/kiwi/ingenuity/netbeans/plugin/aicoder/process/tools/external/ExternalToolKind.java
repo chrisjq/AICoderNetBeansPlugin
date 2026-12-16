@@ -1,7 +1,7 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external;
 
 /**
- * What an external tool may do. Only {@link #READ} and {@link #WRITE} exist: running commands is never supported.
+ * What an external tool may do. Running commands is never supported.
  */
 public enum ExternalToolKind {
 
@@ -13,7 +13,13 @@ public enum ExternalToolKind {
     /**
      * Proposes edits or new files. A change is applied only after the user accepts it in the diff panel.
      */
-    WRITE("write");
+    WRITE("write"),
+
+    /**
+     * Runs a change in the plugin's own code, outside files. Runs only after the user allows it, following the
+     * session's auto-accept rule.
+     */
+    ACTION("action");
 
     private final String jsonName;
 

@@ -219,24 +219,9 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
         addTo(general, debugGroup, c);
         c.gridwidth = 1;
 
-        // External MCP tools from other plugins (feature-gated; the section is not built when the feature is off)
-        c.gridx = 0;
-        c.gridy = 3;
-        c.gridwidth = 2;
-        c.weightx = 1;
-        if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled()) {
-            externalPluginsPanel = new ExternalPluginsSettingsPanel();
-            externalPluginsPanel.addChangeListener(e -> fireChanged());
-            addTo(general, externalPluginsPanel, c);
-        }
-        else {
-            externalPluginsPanel = null;
-        }
-        c.gridwidth = 1;
-
         // Shared generic defaults use the same component as sessions and templates.
         c.gridx = 0;
-        c.gridy = 4;
+        c.gridy = 3;
         c.gridwidth = 2;
         c.weightx = 1;
         sessionConfigPanel = new AiSessionConfigPanel(AiSessionConfigPanelMode.GLOBAL);
@@ -245,7 +230,7 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
 
         // Filler for general tab
         c.gridx = 0;
-        c.gridy = 5;
+        c.gridy = 4;
         c.weightx = 1;
         c.weighty = 1;
         c.gridwidth = 2;
@@ -288,6 +273,27 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
         }
         this.aiSettingsTabs = List.copyOf(aiTabs);
 
+        if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled()) {
+            externalPluginsPanel = new ExternalPluginsSettingsPanel();
+            externalPluginsPanel.addChangeListener(e -> fireChanged());
+            JPanel externalTab = new ScrollablePanel(new GridBagLayout());
+            GridBagConstraints externalConstraints = new GridBagConstraints();
+            externalConstraints.insets = new Insets(4, 4, 4, 4);
+            externalConstraints.fill = GridBagConstraints.HORIZONTAL;
+            externalConstraints.anchor = GridBagConstraints.NORTHWEST;
+            externalConstraints.gridx = 0;
+            externalConstraints.gridy = 0;
+            externalConstraints.weightx = 1;
+            addTo(externalTab, externalPluginsPanel, externalConstraints);
+            externalConstraints.gridy = 1;
+            externalConstraints.weighty = 1;
+            addTo(externalTab, Box.createVerticalGlue(), externalConstraints);
+            tabs.addTab("External Plugins", wrapTab(externalTab));
+        }
+        else {
+            externalPluginsPanel = null;
+        }
+
         add(tabs, BorderLayout.CENTER);
 
         // Listeners (attached once)
@@ -326,7 +332,7 @@ public class PluginSettingsPanel extends JPanel implements Scrollable {
                 + "and their tool groups from MCP templates (Templates &rarr; MCP Templates). "
                 + "The settings below are plugin-wide or per AI type.</i>"
                 + "</body></html>");
-        banner.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 10, 4, 10));
+        banner.setBorder(BorderFactory.createEmptyBorder(8, 10, 4, 10));
         return banner;
     }
 

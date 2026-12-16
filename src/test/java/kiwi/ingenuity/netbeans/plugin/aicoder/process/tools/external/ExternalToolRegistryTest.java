@@ -1,8 +1,10 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -214,6 +216,78 @@ class ExternalToolRegistryTest {
 
         ExternalToolRegistry.ExternalRegistrationSnapshot registration = registry.snapshot().modules().get(0).registrations().get(0);
         assertTrue(registration.valid());
+    }
+
+    @Test
+    void jarRootCodeSourceScansAndRechecksWithThePlainFileHash() throws Exception {
+        Path jar = createHandlerJar();
+        URL fileLocation = jar.toUri().toURL();
+        URL jarLocation = new URL("jar:" + fileLocation.toExternalForm() + "!/");
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{fileLocation}, ClassLoader.getPlatformClassLoader())) {
+            FileObject root = FileUtil.createMemoryFileSystem().getRoot();
+            writeRegistration(root, "more", MoreHandler.class.getName(), null);
+            AtomicReference<ExternalToolApprovals> approvals = new AtomicReference<>(ExternalToolApprovals.EMPTY);
+            ExternalToolRegistry plain = jarRegistry(root, loader, fileLocation, approvals);
+            ExternalToolRegistry wrapped = jarRegistry(root, loader, jarLocation, approvals);
+            plain.refresh();
+            wrapped.refresh();
+
+            ExternalToolRegistry.ExternalModuleSnapshot plainModule = plain.snapshot().modules().get(0);
+            ExternalToolRegistry.ExternalModuleSnapshot wrappedModule = wrapped.snapshot().modules().get(0);
+            ExternalToolRegistry.ExternalRegistrationSnapshot registration = wrappedModule.registrations().get(0);
+            assertTrue(plainModule.registrations().get(0).valid());
+            assertTrue(registration.valid(), registration.invalidReason());
+            assertEquals(ExternalToolRegistry.sha256Hex(jar), registration.jarHash());
+            assertEquals(plainModule.registrations().get(0).jarHash(), registration.jarHash());
+            assertEquals(plainModule.fingerprint(), wrappedModule.fingerprint());
+            approvals.set(ExternalToolApprovals.EMPTY.withApproval(wrappedModule.codeNameBase(), wrappedModule.fingerprint()));
+            assertTrue(wrapped.handlerFor(wrappedModule, registration) != null,
+                       "the construction recheck must hash the same normalized code source");
+        }
+    }
+
+    @Test
+    void jarEntryCodeSourceIsRejected() throws Exception {
+        Path jar = createHandlerJar();
+        URL fileLocation = jar.toUri().toURL();
+        URL entryLocation = new URL("jar:" + fileLocation.toExternalForm() + "!/other");
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{fileLocation}, ClassLoader.getPlatformClassLoader())) {
+            FileObject root = FileUtil.createMemoryFileSystem().getRoot();
+            writeRegistration(root, "more", MoreHandler.class.getName(), null);
+            ExternalToolRegistry registry = jarRegistry(root, loader, entryLocation,
+                                                        new AtomicReference<>(ExternalToolApprovals.EMPTY));
+            registry.refresh();
+
+            ExternalToolRegistry.ExternalRegistrationSnapshot registration = registry.snapshot().modules().get(0).registrations().get(0);
+            assertFalse(registration.valid());
+            assertTrue(registration.invalidReason().contains("not in the handler's jar"));
+        }
+    }
+
+    private static Path createHandlerJar() throws IOException {
+        Path jar = Files.createTempFile("external-mcp-handler", ".jar");
+        String handlerPath = MoreHandler.class.getName().replace('.', '/');
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (String suffix : List.of(".class", ".tools.json")) {
+                String resource = handlerPath + suffix;
+                out.putNextEntry(new JarEntry(resource));
+                try (InputStream in = ExternalToolRegistryTest.class.getClassLoader().getResourceAsStream(resource)) {
+                    if (in == null) {
+                        throw new IOException("Missing test resource: " + resource);
+                    }
+                    in.transferTo(out);
+                }
+                out.closeEntry();
+            }
+        }
+        return jar;
+    }
+
+    private static ExternalToolRegistry jarRegistry(FileObject root, ClassLoader loader, URL codeSource,
+                                                    AtomicReference<ExternalToolApprovals> approvals) {
+        return new ExternalToolRegistry(() -> true, () -> true, () -> root, Collections::emptySet,
+                                        type -> new FakeModuleInfo(), () -> loader, () -> null, listener -> {
+                                        }, type -> codeSource, approvals::get);
     }
 
     @Test

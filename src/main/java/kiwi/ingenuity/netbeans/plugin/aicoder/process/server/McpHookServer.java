@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
@@ -540,7 +541,7 @@ public class McpHookServer {
                 McpHookServerUtil.sendJson(ex, 413, "{\"error\":\"request too large\"}");
                 return;
             }
-            body = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            body = new String(bytes, StandardCharsets.UTF_8);
         }
         if (PluginSettings.isDebugJson()) {
             LOG.log(Level.INFO, "Hook POST body: {0}", McpHookServerUtil.redactAllSecrets(body));
@@ -869,7 +870,7 @@ public class McpHookServer {
                     McpHookServerUtil.sendJson(ex, 413, "{\"error\":\"request too large\"}");
                     return;
                 }
-                body = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                body = new String(bytes, StandardCharsets.UTF_8);
             }
             if (PluginSettings.isDebugJson()) {
                 LOG.log(Level.INFO, "MCP body: {0}", McpHookServerUtil.redactSecrets(body));

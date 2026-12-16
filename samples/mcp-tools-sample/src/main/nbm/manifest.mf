@@ -1,7 +1,7 @@
 Manifest-Version: 1.0
 OpenIDE-Module: kiwi.ingenuity.aicoder.sample.mcptools
 OpenIDE-Module-Layer: kiwi/ingenuity/aicoder/sample/mcptools/layer.xml
-OpenIDE-Module-Name: AI Coder MCP Tools Sample
+OpenIDE-Module-Name: AI Coder MCP Tools Sample (module name)
 OpenIDE-Module-Specification-Version: 1.0
 OpenIDE-Module-Recommends: kiwi.ingenuity.aicoder.mcptools.v1
 

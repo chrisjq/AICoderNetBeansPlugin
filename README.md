@@ -69,7 +69,7 @@ Follow the [Getting started tutorial](docs/GETTING_STARTED.md).
 
 ## Custom MCP tools from other plugins
 
-Other NetBeans modules can register their own MCP tools for AI Coder sessions. A tool can read or propose an edit through the diff panel; it never runs a command. A person turns on the external-plugin switch, approves the owning module in Options, then switches each registration on per session. This feature is currently disabled and still being built. See [Custom MCP tools](docs/mcp_registration/README.md) for the overview, authoring guide and v1 contract.
+Other NetBeans modules can register their own MCP tools for AI Coder sessions. A tool can read, propose a file edit through the diff panel, or perform an action outside files after an Allow/Deny prompt that follows the session's auto-accept rule. AI Coder cannot preview or undo an action. External tools never run a command through AI Coder. A person turns on the external-plugin switch, approves the owning module in Options, then switches each registration on per session. See [Custom MCP tools](docs/mcp_registration/README.md) for the overview, authoring guide and v1 contract.
 
 ## Architecture
 

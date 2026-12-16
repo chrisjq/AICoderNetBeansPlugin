@@ -6,11 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionDecision;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.PermissionDiffPolicy;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
@@ -269,6 +272,74 @@ class ReviewedWriteTest {
 
         assertTrue(result.contains("file is not valid "), result);
         assertEquals("ok", Files.readString(path));
+    }
+
+    @Test
+    void externalEditsUseEditOperationAndDisplayLabel() throws Exception {
+        Path path = Files.writeString(temp.resolve("external-edit.txt"), "original");
+        AtomicReference<PermissionEvent> captured = new AtomicReference<>();
+        FakeSession session = new FakeSession(event -> {
+            if (event instanceof PermissionEvent permission) {
+                captured.set(permission);
+                permission.response().complete(PermissionDecision.denied("test"));
+            }
+        });
+        ReviewedWrite.edits(server(false), session, path.toString(),
+                            List.of(new ReviewedWrite.Edit("original", "proposed", false)),
+                            false, true, "notes_AddHeader (Sample)");
+
+        PermissionEvent event = captured.get();
+        assertNotNull(event);
+        assertEquals("Edit", event.toolName());
+        assertEquals("notes_AddHeader (Sample)", event.displayLabel());
+        assertEquals(event.displayLabel(), event.label());
+        assertEquals("original", event.oldString());
+        assertEquals("proposed", event.newString());
+        assertFalse(event.replaceAll());
+        PermissionDiffPolicy.Decision decision = PermissionDiffPolicy.decide(event.toolName(), path.toString(),
+                                                                             "original", event.oldString(), event.newString(), event.writeContent(), event.replaceAll());
+        assertEquals(PermissionDiffPolicy.Outcome.SHOW_DIFF, decision.outcome());
+        assertEquals("proposed", decision.proposedContent());
+    }
+
+    @Test
+    void externalCreateUsesWriteOperationAndDisplayLabel() {
+        Path path = temp.resolve("external-create.txt");
+        AtomicReference<PermissionEvent> captured = new AtomicReference<>();
+        FakeSession session = new FakeSession(event -> {
+            if (event instanceof PermissionEvent permission) {
+                captured.set(permission);
+                permission.response().complete(PermissionDecision.denied("test"));
+            }
+        });
+        ReviewedWrite.saveNew(server(false), session, path.toString(), "content",
+                              false, true, "notes_Create (Sample)");
+
+        PermissionEvent event = captured.get();
+        assertNotNull(event);
+        assertEquals("Write", event.toolName());
+        assertEquals("notes_Create (Sample)", event.displayLabel());
+        assertEquals(event.displayLabel(), event.label());
+    }
+
+    @Test
+    void builtinPermissionConstructorsUseOperationAsLabel() {
+        PermissionEvent edit = new PermissionEvent("Edit", "file", "old", "new", null,
+                                                   false, new CompletableFuture<>());
+        PermissionEvent write = new PermissionEvent("Write", "file", null, null, "content",
+                                                    new CompletableFuture<>());
+        assertNull(edit.displayLabel());
+        assertEquals("Edit", edit.label());
+        assertNull(write.displayLabel());
+        assertEquals("Write", write.label());
+    }
+
+    @Test
+    void wholeOriginalEditPolicyHandlesEmptyOriginal() {
+        PermissionDiffPolicy.Decision decision = PermissionDiffPolicy.decide(
+                "Edit", "file", "", "", "content", null, false);
+        assertEquals(PermissionDiffPolicy.Outcome.SHOW_DIFF, decision.outcome());
+        assertEquals("content", decision.proposedContent());
     }
 
     private static void writeQuietly(Path path, String text) {

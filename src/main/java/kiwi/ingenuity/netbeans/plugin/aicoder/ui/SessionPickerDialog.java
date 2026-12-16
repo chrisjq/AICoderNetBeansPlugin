@@ -90,7 +90,6 @@ public class SessionPickerDialog extends JDialog {
 
     private static final Logger LOG = Logger.getLogger(SessionPickerDialog.class.getName());
     private static final int MAX_CREATE_COUNT = 50;
-    private static String MCP_TOOLS_HELP_HTML = null;
 
     private static final String DIALOG_BOUNDS_KEY = "ai-manager";
 
@@ -301,10 +300,7 @@ public class SessionPickerDialog extends JDialog {
 
     private Component buildHelpTab() {
         JTabbedPane nested = new JTabbedPane();
-        if (MCP_TOOLS_HELP_HTML == null) {
-            MCP_TOOLS_HELP_HTML = McpToolsDocumentation.buildHtml();
-        }
-        JEditorPane mcpTools = new JEditorPane("text/html", MCP_TOOLS_HELP_HTML);
+        JEditorPane mcpTools = new JEditorPane("text/html", McpToolsDocumentation.buildHtml());
         mcpTools.setEditable(false);
         mcpTools.setCaretPosition(0);
         nested.addTab("MCP Tools", new JScrollPane(mcpTools));

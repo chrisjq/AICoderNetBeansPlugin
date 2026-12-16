@@ -43,10 +43,13 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAcce
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolDescriptor;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.DialogPlacement;
 import org.openide.util.RequestProcessor;
@@ -233,23 +236,26 @@ public final class McpToolSettingsPanel extends JPanel {
         externalIdsNotShown = new TreeSet<>(stored);
         if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled() && PluginSettings.isAllowExternalMcpTools()) {
             ExternalToolRegistry registry = ExternalToolRegistry.getDefault();
-            List<ExternalRegistrationSnapshot> approved = new ArrayList<>();
+            List<ExternalRegistrationRow> approved = new ArrayList<>();
             for (ExternalModuleSnapshot module : registry.snapshot().modules()) {
                 if (registry.statusOf(module) != ExternalModuleStatus.APPROVED) {
                     continue;
                 }
                 for (ExternalRegistrationSnapshot registration : module.registrations()) {
                     if (registration.valid()) {
-                        approved.add(registration);
+                        approved.add(new ExternalRegistrationRow(module, registration));
                     }
                 }
             }
-            approved.sort(Comparator.comparing(ExternalRegistrationSnapshot::id));
-            for (ExternalRegistrationSnapshot registration : approved) {
+            approved.sort(Comparator.comparing(row -> row.registration().id()));
+            for (ExternalRegistrationRow item : approved) {
+                ExternalRegistrationSnapshot registration = item.registration();
                 if (externalBoxes.containsKey(registration.id())) {
                     continue;
                 }
-                JCheckBox box = new JCheckBox(registration.displayName(), stored.contains(registration.id()));
+                ExternalToolDescriptor descriptor = registration.descriptor();
+                JCheckBox box = new JCheckBox("<html>" + escapeHtml(registration.displayName()) + "</html>", stored.contains(registration.id()));
+                box.setToolTipText(htmlText(descriptor.description()));
                 box.addActionListener(e -> {
                     if (!refreshing) {
                         fireChange();
@@ -260,14 +266,56 @@ public final class McpToolSettingsPanel extends JPanel {
                 JLabel idLabel = new JLabel(registration.id());
                 idLabel.setForeground(Color.GRAY);
                 JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+                row.setAlignmentX(Component.LEFT_ALIGNMENT);
                 row.add(box);
                 row.add(idLabel);
                 externalRows.add(row);
+                addExternalDetail(descriptor.description());
+                addExternalDetail("From: " + item.module().moduleDisplayName()
+                        + " (" + item.module().codeNameBase() + ")");
+                for (ExternalToolSpec tool : descriptor.tools()) {
+                    addExternalToolDetails(descriptor.id(), tool);
+                }
             }
         }
         externalPanel.setVisible(!externalBoxes.isEmpty());
         revalidate();
         repaint();
+    }
+
+    private void addExternalToolDetails(String id, ExternalToolSpec tool) {
+        addExternalDetail(id + "_" + tool.name() + " (" + tool.kind().jsonName() + ")", 16, tool.description());
+        if (tool.kind() == ExternalToolKind.ACTION) {
+            addExternalDetail("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.", 32, null);
+        }
+    }
+
+    private void addExternalDetail(String text) {
+        addExternalDetail(text, 16, null);
+    }
+
+    private void addExternalDetail(String text, int indent, String toolDescription) {
+        String escaped = escapeHtml(text);
+        JLabel detail = new JLabel("<html><body style='width:" + (520 - indent) + "px'>"
+                + (toolDescription == null ? escaped : "• <b>" + escaped + "</b> — " + escapeHtml(toolDescription)) + "</body></html>");
+        detail.setBorder(BorderFactory.createEmptyBorder(0, indent, 2, 4));
+        detail.setAlignmentX(Component.LEFT_ALIGNMENT);
+        externalRows.add(detail);
+    }
+
+    private static String htmlText(String text) {
+        return "<html><body style='width:480px'>" + escapeHtml(text) + "</body></html>";
+    }
+
+    private static String escapeHtml(String text) {
+        return text == null ? "" : text.replace("&", "&amp;")
+                .replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private record ExternalRegistrationRow(ExternalModuleSnapshot module,
+                                           ExternalRegistrationSnapshot registration) {
+
     }
 
     public McpToolConfig selectedConfig() {

@@ -31,6 +31,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.SessionRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 
@@ -212,7 +213,7 @@ public abstract class AbstractAcpClientHandler implements AcpClientHandler {
      * returned object is a {@link SessionFileScope}, which is how the read policy gets in.
      */
     public static Predicate<String> ownSessionConfigFileCheck(String pluginSessionId) {
-        return sessionFileScope(kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry::getServer, pluginSessionId);
+        return sessionFileScope(McpServerRegistry::getServer, pluginSessionId);
     }
 
     public static String extractFirstLocationPath(JsonObject update) {

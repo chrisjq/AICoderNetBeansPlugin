@@ -14,6 +14,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpInstructionOptionEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
@@ -374,7 +375,7 @@ class ExternalToolCatalogTest {
         }
 
         @Override
-        public Map<kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum, McpToolInterface> getMcpToolHandlers() {
+        public Map<McpToolEnum, McpToolInterface> getMcpToolHandlers() {
             return Map.of();
         }
     }

@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import java.util.Set;
 import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
@@ -159,9 +161,7 @@ class AiSessionSettingsCreatorTest {
     @Test
     void mcpToolConfigRoundTripsAndIsOmittedWhenNull() {
         AiSessionSettings original = new AiSessionSettings();
-        original.setMcpToolConfig(kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig
-                .withDisabled(java.util.Set.of(
-                        kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum.WEB)));
+        original.setMcpToolConfig(McpToolConfig.withDisabled(Set.of(McpToolGroupEnum.WEB)));
 
         JsonObject cfg = new JsonObject();
         original.populateJsonObject(cfg);

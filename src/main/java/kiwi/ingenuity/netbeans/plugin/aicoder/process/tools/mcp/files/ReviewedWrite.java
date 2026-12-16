@@ -161,7 +161,7 @@ public final class ReviewedWrite {
      */
     public static String saveNew(McpHookServer server, AbstractAiSession session, String fp,
                                  String content, boolean allowConfigDirExemption, boolean refuseWithoutListener) {
-        return saveNew(server, session, fp, content, allowConfigDirExemption, refuseWithoutListener, "Write");
+        return saveNew(server, session, fp, content, allowConfigDirExemption, refuseWithoutListener, null);
     }
 
     /**
@@ -198,7 +198,7 @@ public final class ReviewedWrite {
             return "File already exists: " + fp + ". Use " + McpToolEnum.APPLY_EDIT.toolName() + " to update it.";
         }
         CompletableFuture<PermissionDecision> future = new CompletableFuture<>();
-        listener.onAiProcessEvent(new PermissionEvent(toolLabel, fp, null, null, content, future));
+        listener.onAiProcessEvent(new PermissionEvent("Write", fp, null, null, content, false, future, toolLabel));
         String rejection = rejectionOrNull(future, "write");
         if (rejection != null) {
             return rejection;
@@ -221,12 +221,12 @@ public final class ReviewedWrite {
      */
     public static String edits(McpHookServer server, AbstractAiSession session, String filePath,
                                List<Edit> edits, boolean allowConfigDirExemption, boolean refuseWithoutListener) {
-        return edits(server, session, filePath, edits, allowConfigDirExemption, refuseWithoutListener, "Edit");
+        return edits(server, session, filePath, edits, allowConfigDirExemption, refuseWithoutListener, null);
     }
 
     /**
      * {@link #edits} with the tool name the diff panel and the log show, such as an external tool's "wire (module)".
-     * The built-in callers pass "Edit" through the overload above, so their output does not change.
+     * Built-in callers use the operation name as their display label.
      */
     public static String edits(McpHookServer server, AbstractAiSession session, String filePath,
                                List<Edit> edits, boolean allowConfigDirExemption, boolean refuseWithoutListener,
@@ -289,7 +289,7 @@ public final class ReviewedWrite {
                                                    () -> RefactoringProvider.writeFileContent(filePath, proposed));
         }
         CompletableFuture<PermissionDecision> future = new CompletableFuture<>();
-        listener.onAiProcessEvent(new PermissionEvent(toolLabel, filePath, original, proposed, null, false, future));
+        listener.onAiProcessEvent(new PermissionEvent("Edit", filePath, original, proposed, null, false, future, toolLabel));
         String rejection = rejectionOrNull(future, "edit");
         if (rejection != null) {
             return rejection;

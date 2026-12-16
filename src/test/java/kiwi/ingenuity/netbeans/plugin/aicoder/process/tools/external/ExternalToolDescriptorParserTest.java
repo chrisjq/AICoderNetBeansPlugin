@@ -102,6 +102,13 @@ class ExternalToolDescriptorParserTest {
     }
 
     @Test
+    void actionKindParses() {
+        ParseResult result = parse(VALID.replace("\"kind\": \"read\"", "\"kind\": \"action\""));
+        assertTrue(result.errors().isEmpty(), result.errors().toString());
+        assertEquals(ExternalToolKind.ACTION, result.descriptorOrNull().tools().get(0).kind());
+    }
+
+    @Test
     void everyDeclaredParameterTypeIsAccepted() {
         for (ExternalParamType type : ExternalParamType.values()) {
             ParseResult result = parse(replaced("\"type\": \"filePath\"", "\"type\": \"" + type.jsonName() + "\""));
@@ -271,13 +278,13 @@ class ExternalToolDescriptorParserTest {
     }
 
     @Test
-    void kindIsRequiredAndOnlyReadOrWrite() {
+    void kindIsRequiredAndOnlyReadWriteOrAction() {
         assertTrue(parse(replaced("\"kind\": \"read\"", "\"kind\": \"write\"")).isValid());
         assertHasError(parse(replaced("\"kind\": \"read\",", "")), "tools[0] is missing \"kind\"");
         assertHasError(parse(replaced("\"kind\": \"read\"", "\"kind\": \"exec\"")),
                        "kind \"exec\" is not allowed: external tools cannot run commands");
         assertHasError(parse(replaced("\"kind\": \"read\"", "\"kind\": \"Read\"")),
-                       "kind \"Read\" is not allowed; kind must be \"read\" or \"write\"");
+                       "kind \"Read\" is not allowed; kind must be \"read\", \"write\" or \"action\"");
     }
 
     @Test

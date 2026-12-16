@@ -390,7 +390,7 @@ public final class ExternalToolRegistry {
                 requestRefresh();
                 return null;
             }
-            URL codeSource = codeSourceResolver.apply(rawType);
+            URL codeSource = normalizeCodeSource(codeSourceResolver.apply(rawType));
             String currentHash = jarHashForCodeSource(codeSource);
             String recordedHash = registration.jarHash();
             boolean directoryAllowed = allowDirectoryCodeSources && isDirectoryCodeSource(codeSource)
@@ -768,7 +768,7 @@ public final class ExternalToolRegistry {
     }
 
     private DescriptorLoadResult readDescriptor(Class<?> handlerClass, String descriptorResourcePath) {
-        URL codeSourceLocation = codeSourceResolver.apply(handlerClass);
+        URL codeSourceLocation = normalizeCodeSource(codeSourceResolver.apply(handlerClass));
         if (codeSourceLocation == null) {
             return DescriptorLoadResult.error("the handler must be in a jar");
         }
@@ -804,6 +804,24 @@ public final class ExternalToolRegistry {
             return DescriptorLoadResult.error("descriptor " + descriptorResourcePath + " could not be read: " + e.getMessage());
         }
         return DescriptorLoadResult.ok(json, jarHash);
+    }
+
+    private static URL normalizeCodeSource(URL location) {
+        if (location == null) {
+            return null;
+        }
+        try {
+            URI uri = location.toURI();
+            String part = uri.getRawSchemeSpecificPart();
+            if ("jar".equalsIgnoreCase(uri.getScheme()) && part.endsWith("!/")
+                    && part.indexOf("!/") == part.length() - 2 && uri.getRawFragment() == null) {
+                return URI.create(part.substring(0, part.length() - 2)).toURL();
+            }
+            return location;
+        }
+        catch (IOException | URISyntaxException | IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static boolean isDirectoryCodeSource(URL codeSourceLocation) {

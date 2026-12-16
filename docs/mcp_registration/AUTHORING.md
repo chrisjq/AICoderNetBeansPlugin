@@ -2,8 +2,6 @@
 
 # Authoring an external tool
 
-**This feature is currently disabled and still being built.** It is not available in a released plugin yet.
-
 See also: [Using external tools](USING.md) · [v1 contract](REFERENCE.md)
 
 A registration is one folder under `AiCoder/McpTools/v1/` in your module's layer. The folder holds a handler instance. The folder name is the registration id. The descriptor is a resource in the same jar as the handler class. AI Coder discovers the folder, reads the descriptor, and loads the handler only after the module is approved.
@@ -110,13 +108,13 @@ public final class NotesTools extends AiCoderTools {
 }
 ```
 
-A read may return text or an error. A write must return a proposal; it must not write the file itself. If an exception escapes, AI Coder returns it as an error without a stack trace.
+A read or action may return text or an error; neither may return a proposal. Declare `kind: "action"` for changes outside files, such as a database update. AI Coder prompts before running an action, following the session's auto-accept rule, and cannot preview or undo its effects. A write must return a proposal; it must not write the file itself. If an exception escapes, AI Coder returns it as an error without a stack trace.
 
 ## Request and response
 
 The request has fixed keys: `aicoderTools`, `tool`, `arguments`, `projectRoots` and `ext`. `tool` is the bare tool name. `arguments` holds only the declared parameters, and an omitted optional parameter is absent, not null. `ext` is always an object and is empty in v1. Map `arguments` and `ext` as maps, not fixed classes, and ignore fields you do not know, especially future additions under `ext`.
 
-A read returns:
+A read or action returns:
 
 ```json
 {"text": "Note contents"}

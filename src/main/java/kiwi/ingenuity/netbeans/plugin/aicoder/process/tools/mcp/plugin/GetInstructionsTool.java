@@ -91,6 +91,7 @@ public class GetInstructionsTool extends AbstractActionTool {
                 sb.append(sentence(description)).append("\n");
             }
             boolean hasWrite = false;
+            boolean hasAction = false;
             for (ExternalToolEntry entry : group.getValue()) {
                 String summary = sentence(oneLine(entry.description()));
                 sb.append("- ").append(entry.wireName())
@@ -98,9 +99,13 @@ public class GetInstructionsTool extends AbstractActionTool {
                         .append(summary.isEmpty() ? "" : " " + summary)
                         .append(" Parameters: ").append(parameters(entry.inputSchema())).append(".\n");
                 hasWrite |= entry.kind() == ExternalToolKind.WRITE;
+                hasAction |= entry.kind() == ExternalToolKind.ACTION;
             }
             if (hasWrite) {
                 sb.append(WRITE_NOTE).append("\n");
+            }
+            if (hasAction) {
+                sb.append("Action tools change things outside files and require user confirmation, subject to auto-accept.\n");
             }
         }
         return sb.toString().strip();

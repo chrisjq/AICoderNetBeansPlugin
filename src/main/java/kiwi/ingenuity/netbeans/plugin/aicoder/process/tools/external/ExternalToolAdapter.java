@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -28,12 +29,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.ConfirmEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionDecision;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpToolInvoker;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.SessionFileScopeRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFileDirEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tempfile.TempFileSpooler;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.TimeoutEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.files.ReviewedWrite;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.system.UrlAccessPolicy;
 import org.netbeans.api.project.Project;
@@ -42,7 +47,7 @@ import org.netbeans.api.project.ui.OpenProjects;
 /**
  * Runs one external MCP tool for a session. The adapter is where the per-tool rules of a built-in tool are applied to
  * an external one: argument validation, the path, project and URL checks, the file locks, the handler's time limit and
- * the review of any proposed change. The handler only ever returns data, never a write API.
+ * the review of any proposed file change and confirmation of actions.
  * <p>
  * The call runs in five steps:
  * <ol>
@@ -50,10 +55,11 @@ import org.netbeans.api.project.ui.OpenProjects;
  * <li>Validate the arguments: required and unknown keys, types, the per-argument size cap, and the semantic checks of
  * each parameter type. Path arguments are replaced by their normalised real paths, so the handler never sees the raw
  * spelling.</li>
- * <li>Run the handler on a bounded executor while holding a shared read lock on the path arguments, for both kinds.
- * Only the handler runs on the executor; the lock is taken and released on the calling thread. A call with no path
- * arguments takes no lock. A proposal is applied later, under ReviewedWrite's own mutation lock.</li>
- * <li>Parse the handler's reply strictly. A read returns its text. A write returns a proposal.</li>
+ * <li>Confirm actions before taking any file locks. Run the handler on a bounded executor while holding a shared read
+ * lock on the path arguments. Only the handler runs on the executor; the lock is taken and released on the calling
+ * thread. A call with no path arguments takes no lock. A proposal is applied later, under ReviewedWrite's own mutation
+ * lock.</li>
+ * <li>Parse the handler's reply strictly. A read or action returns text. A write returns a proposal.</li>
  * <li>Apply a proposal, after the lock is released, through {@link ReviewedWrite}, which opens the diff panel and
  * rechecks the file before writing.</li>
  * </ol>
@@ -172,6 +178,12 @@ public final class ExternalToolAdapter {
         catch (ArgumentRefusal refusal) {
             return refusal.getMessage();
         }
+        if (tool.kind() == ExternalToolKind.ACTION) {
+            String denial = confirmAction(session, moduleDisplayName, wire, tool, checked);
+            if (denial != null) {
+                return denial;
+            }
+        }
         JsonObject request = envelope(tool, checked.arguments(), projectRoots);
         long timeout = tool.kind() == ExternalToolKind.READ ? readTimeoutMillis : writeTimeoutMillis;
         AtomicReference<Reply> reply = new AtomicReference<>();
@@ -192,6 +204,48 @@ public final class ExternalToolAdapter {
             return result.refusal();
         }
         return interpret(server, session, moduleDisplayName, wire, tool, checked, result.json());
+    }
+
+    private static String confirmAction(AbstractAiSession session, String moduleDisplayName, String wire,
+                                        ExternalToolSpec tool, Checked checked) {
+        String denial = "Error: the user denied " + wire;
+        AiProcessEventListener listener = session.getAiProcessEventListener();
+        if (listener == null) {
+            return denial;
+        }
+        StringBuilder display = new StringBuilder(tool.description());
+        for (Map.Entry<String, JsonElement> argument : checked.arguments().entrySet()) {
+            JsonElement element = argument.getValue();
+            String value = element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+                           ? element.getAsString() : element.toString();
+            if (value.length() > 200) {
+                value = value.substring(0, 200) + "…";
+            }
+            display.append("\n").append(argument.getKey()).append(": ").append(value);
+        }
+        CompletableFuture<PermissionDecision> future = new CompletableFuture<>();
+        try {
+            String filePath = checked.filePaths().isEmpty() ? null : checked.filePaths().get(0);
+            listener.onAiProcessEvent(new ConfirmEvent(wire + " (" + moduleDisplayName + ")", display.toString(),
+                                                       filePath, null, future));
+            PermissionDecision decision = future.get(TimeoutEnum.USER_APPROVAL_WAIT_MILLIS.millis(), TimeUnit.MILLISECONDS);
+            if (decision != null && decision.allow()) {
+                return null;
+            }
+            if (decision != null && decision.message() != null && !decision.message().isBlank()) {
+                return denial + ": " + decision.message().trim();
+            }
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        catch (Exception e) {
+            // Refuse when the prompt fails or times out.
+        }
+        finally {
+            future.complete(PermissionDecision.denied(null));
+        }
+        return denial;
     }
 
     /**
@@ -252,11 +306,11 @@ public final class ExternalToolAdapter {
     }
 
     /**
-     * A write suspends its tool on the first timeout, because a write that overruns may still be changing its target. A
-     * read keeps the three-strikes rule.
+     * A write or action suspends its tool on the first timeout, because it may still be changing its target. A read
+     * keeps the three-strikes rule.
      */
     private boolean isSuspended(String wire, String pluginKey, ExternalToolSpec tool) {
-        int threshold = tool.kind() == ExternalToolKind.WRITE ? 1 : TIMEOUTS_BEFORE_SUSPENSION;
+        int threshold = tool.kind() == ExternalToolKind.READ ? TIMEOUTS_BEFORE_SUSPENSION : 1;
         return consecutiveTimeouts.getOrDefault(wire, 0) >= threshold
                 || stuckCount(pluginKey) >= THREADS_PER_PLUGIN;
     }
@@ -524,7 +578,7 @@ public final class ExternalToolAdapter {
         if (object.has("error")) {
             return isString(object.get("error")) ? "Error: " + object.get("error").getAsString() : invalid;
         }
-        if (tool.kind() == ExternalToolKind.READ) {
+        if (tool.kind() != ExternalToolKind.WRITE) {
             if (!isString(object.get("text"))) {
                 return invalid;
             }

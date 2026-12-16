@@ -1,24 +1,32 @@
 {
   "aicoderTools": 1,
   "id": "notes",
-  "displayName": "Notes",
-  "description": "Read and propose changes to text files.",
+  "displayName": "Notes sample (displayName)",
+  "description": "Registration description: sample tools that count file lines, propose a file header and save notes in preferences.",
   "tools": [
     {
       "name": "CountLines",
-      "description": "Count the lines in a UTF-8 text file.",
+      "description": "Tool description: counts the lines in a UTF-8 text file. Read tool, so it can only read.",
       "kind": "read",
       "parameters": [
-        {"name": "filePath", "type": "filePath", "required": true, "description": "File to read."}
+        {"name": "filePath", "type": "filePath", "required": true, "description": "Parameter description: the file to count."}
       ]
     },
     {
       "name": "AddHeader",
-      "description": "Propose inserting a header at the beginning of a UTF-8 text file.",
+      "description": "Tool description: proposes inserting a header line at the top of a UTF-8 text file. Write tool, so the change goes through the Accept/Reject diff.",
       "kind": "write",
       "parameters": [
-        {"name": "filePath", "type": "filePath", "required": true, "description": "File to update."},
-        {"name": "text", "type": "string", "required": true, "description": "Header text."}
+        {"name": "filePath", "type": "filePath", "required": true, "description": "Parameter description: the file to add a header to."},
+        {"name": "text", "type": "string", "required": true, "description": "Parameter description: the header text to insert."}
+      ]
+    },
+    {
+      "name": "SaveNote",
+      "description": "Action tool: stores a short note in the sample's preferences. Runs only after you allow it, or automatically with auto-accept.",
+      "kind": "action",
+      "parameters": [
+        {"name": "note", "type": "string", "required": true, "description": "Parameter description: the note to store in the sample's preferences."}
       ]
     }
   ]

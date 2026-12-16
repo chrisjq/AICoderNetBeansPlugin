@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -29,6 +31,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -339,19 +342,19 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
      * Registers the session with the shared MCP server, waiting at most two minutes; tests substitute the result.
      */
     private boolean registerMcp(OllamaMcpRegistrar candidate) throws Exception {
-        java.util.function.Predicate<OllamaMcpRegistrar> override = mcpRegistrationForTest;
+        Predicate<OllamaMcpRegistrar> override = mcpRegistrationForTest;
         if (override != null) {
             return override.test(candidate);
         }
         return McpServerRegistry.register(candidate).get(2, TimeUnit.MINUTES);
     }
 
-    private volatile java.util.function.Predicate<OllamaMcpRegistrar> mcpRegistrationForTest;
+    private volatile Predicate<OllamaMcpRegistrar> mcpRegistrationForTest;
 
     /**
      * Replaces the MCP registration's outcome, for tests in this package.
      */
-    void setMcpRegistrationForTest(java.util.function.Predicate<OllamaMcpRegistrar> outcome) {
+    void setMcpRegistrationForTest(Predicate<OllamaMcpRegistrar> outcome) {
         mcpRegistrationForTest = outcome;
     }
 
@@ -1113,7 +1116,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
             }
         }
         for (var external : ExternalToolCatalog.toolsFor(current)) {
-            if (external.kind() == ExternalToolKind.WRITE) {
+            if (external.kind() != ExternalToolKind.READ) {
                 names.add(external.wireName());
             }
         }
@@ -1770,7 +1773,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
             return new SavePlan(file, null);
         }
         String content = turnContext.exportState(snapshot).toString();
-        if (content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > baseLimits.transcriptCapBytes()) {
+        if (content.getBytes(StandardCharsets.UTF_8).length > baseLimits.transcriptCapBytes()) {
             logContextOnce("the context is larger than the transcript limit, so it was not saved");
             return new SavePlan(file, null);
         }
@@ -1793,7 +1796,7 @@ public final class OpenAiCompatibleAiProcessManager extends AiProcessManager imp
                 Files.move(temporary, plan.file(), StandardCopyOption.REPLACE_EXISTING,
                            StandardCopyOption.ATOMIC_MOVE);
             }
-            catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+            catch (AtomicMoveNotSupportedException ex) {
                 Files.move(temporary, plan.file(), StandardCopyOption.REPLACE_EXISTING);
             }
         }

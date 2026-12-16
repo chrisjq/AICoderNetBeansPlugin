@@ -2,6 +2,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.prefs.PreferenceChangeListener;
 import java.util.prefs.Preferences;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolApprovals;
@@ -63,14 +64,14 @@ public final class PluginSettings {
     /**
      * Listens for changes on the plugin settings node.
      */
-    public static void addPreferenceChangeListener(java.util.prefs.PreferenceChangeListener listener) {
+    public static void addPreferenceChangeListener(PreferenceChangeListener listener) {
         prefs().addPreferenceChangeListener(listener);
     }
 
     /**
      * Stops listening for changes on the plugin settings node.
      */
-    public static void removePreferenceChangeListener(java.util.prefs.PreferenceChangeListener listener) {
+    public static void removePreferenceChangeListener(PreferenceChangeListener listener) {
         prefs().removePreferenceChangeListener(listener);
     }
 
