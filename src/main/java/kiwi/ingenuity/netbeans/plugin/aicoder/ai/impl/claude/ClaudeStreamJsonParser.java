@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -30,18 +31,17 @@ public class ClaudeStreamJsonParser {
     private static final Gson GSON = new Gson();
 
     /**
-     * Decodes with {@link RefactoringProvider#resolveCharset}, the same charset the write side of every
-     * disk-based tool uses — not hardcoded UTF-8. Missing file and undecodable content both still return
-     * null, which callers treat as "no known content"; a genuinely empty file decodes to "", never null, so
-     * the two are never conflated.
+     * Decodes with {@link RefactoringProvider#resolveCharset}, the same charset the write side of every disk-based tool
+     * uses — not hardcoded UTF-8. Missing file and undecodable content both still return null, which callers treat as
+     * "no known content"; a genuinely empty file decodes to "", never null, so the two are never conflated.
      */
     private static String readFileQuietly(String path) {
         if (path == null || path.isBlank()) {
             return null;
         }
         try {
-            java.nio.file.Path p = java.nio.file.Path.of(path);
-            return Files.exists(p) ? Files.readString(p, RefactoringProvider.resolveCharset(path)) : null;
+            Path p = Path.of(path);
+            return Files.exists(p) ? RefactoringProvider.decodeText(Files.readAllBytes(p), RefactoringProvider.resolveCharset(path)) : null;
         }
         catch (Exception e) {
             return null;
@@ -141,7 +141,7 @@ public class ClaudeStreamJsonParser {
             // since the JSON didn't parse.
             if (line.contains("\"" + ClaudeJsonKeyEnum.TYPE.key() + "\":\"result\"")) {
                 listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.FAILED,
-                        "Claude response could not be parsed. This may indicate an incomplete or corrupted response."));
+                                                          "Claude response could not be parsed. This may indicate an incomplete or corrupted response."));
             }
         }
 
@@ -275,8 +275,8 @@ public class ClaudeStreamJsonParser {
             // Input context window usage — output_tokens are generated tokens and don't
             // consume the input context window, so exclude them to avoid inflating the %.
             total += JsonUtils.getLong(usage, ClaudeJsonKeyEnum.INPUT_TOKENS.key())
-                     + JsonUtils.getLong(usage, ClaudeJsonKeyEnum.CACHE_READ_INPUT_TOKENS.key())
-                     + JsonUtils.getLong(usage, ClaudeJsonKeyEnum.CACHE_CREATION_INPUT_TOKENS.key());
+                    + JsonUtils.getLong(usage, ClaudeJsonKeyEnum.CACHE_READ_INPUT_TOKENS.key())
+                    + JsonUtils.getLong(usage, ClaudeJsonKeyEnum.CACHE_CREATION_INPUT_TOKENS.key());
         }
 
         // Cache context window whenever modelUsage is present so later result events
@@ -316,7 +316,7 @@ public class ClaudeStreamJsonParser {
         if (subtype != null && !"success".equals(subtype)) {
             LOG.log(Level.WARNING, "Claude turn ended abnormally: subtype={0}", subtype);
             listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.INTERRUPTED,
-                    StatusMessageUtil.formatTurnInterrupted(subtype)));
+                                                      StatusMessageUtil.formatTurnInterrupted(subtype)));
         }
 
         return new TurnCompleteEvent();

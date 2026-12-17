@@ -2,8 +2,8 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.files;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
-import java.nio.charset.MalformedInputException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -262,10 +262,10 @@ public final class ReviewedWrite {
         Charset charset = RefactoringProvider.resolveCharset(file);
         String original;
         try {
-            original = Files.readString(disk.toPath(), charset);
+            original = RefactoringProvider.decodeText(Files.readAllBytes(disk.toPath()), charset);
         }
-        catch (MalformedInputException e) {
-            return "Refused: file is not valid " + charset.name();
+        catch (CharacterCodingException e) {
+            return "Refused: " + RefactoringProvider.invalidEncodingMessage(charset);
         }
         catch (IOException e) {
             return "Edit refused: " + e.getMessage();
@@ -412,10 +412,13 @@ public final class ReviewedWrite {
             return "Refused: content is required.";
         }
         Charset charset = RefactoringProvider.resolveCharset(filePath);
-        if (!charset.newEncoder().canEncode(content)) {
-            return "Refused: file is not valid " + charset.name() + "; the content cannot be encoded in it.";
+        int bytes;
+        try {
+            bytes = RefactoringProvider.encodeText(content, charset).length;
         }
-        int bytes = content.getBytes(charset).length;
+        catch (IOException ex) {
+            return "Refused: " + RefactoringProvider.invalidEncodingMessage(charset);
+        }
         if (bytes > MAX_PROPOSED_BYTES) {
             return "Refused: proposed content is " + bytes + " bytes; the limit is " + MAX_PROPOSED_BYTES + " bytes.";
         }
@@ -431,7 +434,7 @@ public final class ReviewedWrite {
             return null;
         }
         try {
-            return Files.readString(disk.toPath(), RefactoringProvider.resolveCharset(filePath));
+            return RefactoringProvider.decodeText(Files.readAllBytes(disk.toPath()), RefactoringProvider.resolveCharset(filePath));
         }
         catch (IOException e) {
             return null;

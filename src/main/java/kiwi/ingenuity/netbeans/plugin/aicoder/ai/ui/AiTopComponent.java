@@ -2828,7 +2828,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
             public void onRejected(String message) {
                 openDiffs.remove(diff);
                 try {
-                    Files.writeString(Path.of(fp), original, RefactoringProvider.resolveCharset(fp));
+                    Files.write(Path.of(fp), RefactoringProvider.encodeText(original, RefactoringProvider.resolveCharset(fp)));
                     // This write bypasses NetBeans, so its cached copy still holds the edit the user just rejected.
                     // Without the refresh the editor can keep showing the rejected text, and worse, the next
                     // ApplyEdit matches against that stale copy and writes it back — silently undoing the revert.
@@ -2866,7 +2866,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
             try {
                 Path p = Path.of(foPath);
                 if (Files.exists(p) && !Files.isDirectory(p)) {
-                    String content = Files.readString(p, RefactoringProvider.resolveCharset(foPath));
+                    String content = RefactoringProvider.decodeText(Files.readAllBytes(p), RefactoringProvider.resolveCharset(foPath));
                     SwingUtilities.invokeLater(() -> {
                         preEditFilePath = foPath;
                         preEditFileContent = content;
@@ -2904,7 +2904,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
             try {
                 Path p = Path.of(fp);
                 if (Files.exists(p)) {
-                    original = Files.readString(p, RefactoringProvider.resolveCharset(fp));
+                    original = RefactoringProvider.decodeText(Files.readAllBytes(p), RefactoringProvider.resolveCharset(fp));
                 }
             }
             catch (IOException e) {
@@ -3056,7 +3056,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
             return;
         }
         try {
-            String current = Files.readString(Path.of(fp), RefactoringProvider.resolveCharset(fp));
+            String current = RefactoringProvider.decodeText(Files.readAllBytes(Path.of(fp)), RefactoringProvider.resolveCharset(fp));
             if (!current.equals(original)) {
                 LOG.log(Level.INFO, "File change detected via snapshot fallback: {0}", fp);
                 ToolUseEvent tu = new ToolUseEvent("Edit", fp, current, original, ToolUseEvent.Kind.EDIT);
@@ -3372,7 +3372,7 @@ public final class AiTopComponent extends TopComponent implements AiProcessEvent
                 try {
                     Path p = Path.of(fp);
                     if (Files.exists(p)) {
-                        original = Files.readString(p, RefactoringProvider.resolveCharset(fp));
+                        original = RefactoringProvider.decodeText(Files.readAllBytes(p), RefactoringProvider.resolveCharset(fp));
                     }
                 }
                 catch (IOException | RuntimeException e) {

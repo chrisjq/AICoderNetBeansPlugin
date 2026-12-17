@@ -247,7 +247,8 @@ public class EditorContextProvider {
         }
         try {
             Charset wideBom = wideBomCharset(f);
-            List<String> lines = Files.readAllLines(f.toPath(), wideBom != null ? wideBom : RefactoringProvider.resolveCharset(f));
+            List<String> lines = new ArrayList<>(RefactoringProvider.decodeText(Files.readAllBytes(f.toPath()),
+                                                                                wideBom != null ? wideBom : RefactoringProvider.resolveCharset(f)).lines().toList());
             if (wideBom != null && !lines.isEmpty()) {
                 lines.set(0, stripByteOrderMark(lines.get(0)));
             }
@@ -351,7 +352,8 @@ public class EditorContextProvider {
     private static String rawFileContent(File f, List<String> lines, int from, int to) throws IOException {
         boolean wholeFile = from == 0 && to == lines.size();
         Charset wideBom = wideBomCharset(f);
-        String fullText = Files.readString(f.toPath(), wideBom != null ? wideBom : RefactoringProvider.resolveCharset(f));
+        String fullText = RefactoringProvider.decodeText(Files.readAllBytes(f.toPath()),
+                                                         wideBom != null ? wideBom : RefactoringProvider.resolveCharset(f));
         if (wideBom != null) {
             fullText = stripByteOrderMark(fullText);
         }

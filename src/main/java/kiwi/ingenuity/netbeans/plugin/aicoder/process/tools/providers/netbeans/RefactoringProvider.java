@@ -10,11 +10,22 @@ import com.sun.source.util.SourcePositions;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import java.awt.event.ActionEvent;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Reader;
+import java.io.Writer;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -111,6 +122,181 @@ public class RefactoringProvider {
 
     public static Charset resolveCharset(String filePath) {
         return filePath == null || filePath.isBlank() ? StandardCharsets.UTF_8 : resolveCharset(new File(filePath));
+    }
+
+    /**
+     * Decodes through a reader so a detecting charset can retain a partial multibyte character between reads. One-shot
+     * decoding can mistake a detector's buffered head for the end of input and discard the remaining bytes.
+     */
+    public static String decodeText(byte[] bytes, Charset charset) throws IOException {
+        String decoded = decodeStream(bytes, charset);
+        // A concrete strict decode permits valid noncanonical byte encodings, including legacy code-page aliases.
+        try {
+            String strict = Charset.forName(charset.name()).newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+            if (strict.equals(decoded)) {
+                return decoded;
+            }
+        }
+        catch (IllegalArgumentException | CharacterCodingException ignored) {
+            // Detection may select an encoding different from the advertised name.
+        }
+        // A detecting decoder may silently drop a malformed EOF result. Re-encoding must reproduce the input.
+        if (!bomEquivalent(bytes, encodeText(decoded, charset))) {
+            throw new MalformedInputException(Math.max(1, bytes.length));
+        }
+        return decoded;
+    }
+
+    private static String decodeStream(byte[] bytes, Charset charset) throws IOException {
+        try (Reader reader = new InputStreamReader(new ByteArrayInputStream(bytes),
+                                                   charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                                                           .onUnmappableCharacter(CodingErrorAction.REPORT))) {
+            StringBuilder text = new StringBuilder();
+            char[] buffer = new char[8192];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                text.append(buffer, 0, count);
+            }
+            return text.toString();
+        }
+    }
+
+    /**
+     * Encodes completely before a destination is opened, and accepts bytes only when the detecting charset reads them
+     * back as the exact original text. The named concrete encoder avoids proxy head-buffer surrogate splitting. If
+     * detection selects another charset, a verified proxy encode is tried instead. A detector whose encoder splits a
+     * surrogate pair may still be refused when the concrete candidate does not round-trip; it is never written. As with
+     * JDK encoding, UTF-16/32 output may use a different byte order or add a byte-order mark.
+     */
+    public static byte[] encodeText(String text, Charset charset) throws IOException {
+        if (!charset.canEncode()) {
+            throw new IOException(invalidEncodingMessage(charset));
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+            if (Character.isHighSurrogate(character)) {
+                if (i + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+                    throw new MalformedInputException(1);
+                }
+                i++;
+            }
+            else if (Character.isLowSurrogate(character)) {
+                throw new MalformedInputException(1);
+            }
+        }
+        try {
+            ByteBuffer encoded = Charset.forName(charset.name()).newEncoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .encode(CharBuffer.wrap(text));
+            byte[] candidate = new byte[encoded.remaining()];
+            encoded.get(candidate);
+            if (decodeStream(candidate, charset).equals(text)) {
+                return candidate;
+            }
+        }
+        catch (IllegalArgumentException | CharacterCodingException | UnsupportedOperationException ignored) {
+            // A detecting charset can advertise a name different from the encoding its content selects.
+        }
+        byte[] candidate = encodeStream(text, charset);
+        if (!decodeStream(candidate, charset).equals(text)) {
+            throw new MalformedInputException(Math.max(1, text.length()));
+        }
+        return candidate;
+    }
+
+    private static byte[] encodeStream(String text, Charset charset) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try {
+            if (!charset.canEncode()) {
+                throw new IOException(invalidEncodingMessage(charset));
+            }
+            try (Writer writer = new OutputStreamWriter(bytes,
+                                                        charset.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
+                                                                .onUnmappableCharacter(CodingErrorAction.REPORT))) {
+                writer.write(text);
+            }
+        }
+        catch (UnsupportedOperationException ex) {
+            throw new IOException(invalidEncodingMessage(charset), ex);
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * Normalises only byte-order-mark representations for round-trip validation. UTF-16/32 encoders may choose a
+     * different endian order from a BOM-bearing input; that is not a malformed file. Other noncanonical byte
+     * representations are conservatively refused rather than accepted after an undetectable decoder loss.
+     */
+    private static boolean bomEquivalent(byte[] original, byte[] encoded) {
+        if (Arrays.equals(original, encoded)) {
+            return true;
+        }
+        byte[] normalOriginal = canonicalBomBytes(original, false);
+        byte[] normalEncoded = canonicalBomBytes(encoded, false);
+        if (Arrays.equals(normalOriginal, normalEncoded)) {
+            return true;
+        }
+        // FF FE 00 00 can mean UTF-32LE or UTF-16LE followed by a NUL; accept either lossless reading.
+        byte[] utf16Original = canonicalBomBytes(original, true);
+        byte[] utf16Encoded = canonicalBomBytes(encoded, true);
+        return Arrays.equals(utf16Original, normalEncoded)
+                || Arrays.equals(normalOriginal, utf16Encoded)
+                || Arrays.equals(utf16Original, utf16Encoded);
+    }
+
+    private static byte[] canonicalBomBytes(byte[] bytes, boolean preferUtf16) {
+        int unit = 0;
+        int offset = 0;
+        boolean littleEndian = false;
+        if (bytes.length >= 4 && bytes[0] == 0 && bytes[1] == 0
+                && bytes[2] == (byte) 0xFE && bytes[3] == (byte) 0xFF) {
+            unit = 4;
+            offset = 4;
+        }
+        else if (!preferUtf16 && bytes.length >= 4 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE
+                && bytes[2] == 0 && bytes[3] == 0) {
+            unit = 4;
+            offset = 4;
+            littleEndian = true;
+        }
+        else if (bytes.length >= 2 && bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF) {
+            unit = 2;
+            offset = 2;
+        }
+        else if (bytes.length >= 2 && bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE) {
+            unit = 2;
+            offset = 2;
+            littleEndian = true;
+        }
+        else if (bytes.length >= 3 && bytes[0] == (byte) 0xEF
+                && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+            return Arrays.copyOfRange(bytes, 3, bytes.length);
+        }
+        else {
+            return bytes;
+        }
+        if ((bytes.length - offset) % unit != 0) {
+            return bytes;
+        }
+        byte[] normal = Arrays.copyOfRange(bytes, offset, bytes.length);
+        if (littleEndian) {
+            for (int start = 0; start < normal.length; start += unit) {
+                for (int i = 0; i < unit / 2; i++) {
+                    byte swap = normal[start + i];
+                    normal[start + i] = normal[start + unit - i - 1];
+                    normal[start + unit - i - 1] = swap;
+                }
+            }
+        }
+        return normal;
+    }
+
+    public static String invalidEncodingMessage(Charset charset) {
+        return "the file is not valid " + charset.name() + "; fix the project encoding or convert the file.";
     }
 
     public static String renameSymbol(String filePath, int line, String newName, boolean commitWithWarning) {
@@ -723,8 +909,16 @@ public class RefactoringProvider {
                 else {
                     newFo = FileUtil.createData(f);
                 }
+                Charset charset = resolveCharset(newFo);
+                byte[] encoded;
+                try {
+                    encoded = encodeText(content, charset);
+                }
+                catch (CharacterCodingException ex) {
+                    return "Write refused: " + invalidEncodingMessage(charset);
+                }
                 try (OutputStream out = newFo.getOutputStream()) {
-                    out.write(content.getBytes(resolveCharset(newFo)));
+                    out.write(encoded);
                 }
                 // For consistency with the other two write paths below. NetBeans performed this write itself, so its
                 // cached size should already be right — this is not a known defect, just one less special case.
@@ -772,7 +966,10 @@ public class RefactoringProvider {
             if (shortRead != null) {
                 return shortRead;
             }
-            baseline = new String(bytes, charset);
+            baseline = decodeText(bytes, charset);
+        }
+        catch (CharacterCodingException e) {
+            return "Write refused: " + invalidEncodingMessage(charset);
         }
         catch (IOException e) {
             return "Read error before write: " + e.getMessage();
@@ -781,8 +978,18 @@ public class RefactoringProvider {
         // run NetBeans "On Save" tasks (reformat / trailing-whitespace removal) that
         // mutate the bytes and desync external tools tracking the file on disk. Only
         // fall back to the editor document when the file is locked (open + unsaved).
+        byte[] encoded;
+        try {
+            encoded = encodeText(content, charset);
+        }
+        catch (CharacterCodingException e) {
+            return "Write refused: " + invalidEncodingMessage(charset);
+        }
+        catch (IOException e) {
+            return "Write refused: " + e.getMessage();
+        }
         try (OutputStream out = fo.getOutputStream()) {
-            out.write(content.getBytes(charset));
+            out.write(encoded);
         }
         catch (FileAlreadyLockedException lockEx) {
             // Reaching here is itself evidence someone typed: the lock is held by a DIRTY document, and the flush above
@@ -921,7 +1128,10 @@ public class RefactoringProvider {
             if (shortRead != null) {
                 return shortRead;
             }
-            content = new String(bytes, charset);
+            content = decodeText(bytes, charset);
+        }
+        catch (CharacterCodingException e) {
+            return "Edit refused: " + invalidEncodingMessage(charset);
         }
         catch (IOException e) {
             return "Read error: " + e.getMessage();
@@ -970,10 +1180,13 @@ public class RefactoringProvider {
             if (shortRead != null) {
                 return shortRead;
             }
-            String current = new String(bytes, charset);
+            String current = decodeText(bytes, charset);
             if (!current.equals(content)) {
                 return "Edit refused: file changed after approval; please retry";
             }
+        }
+        catch (CharacterCodingException e) {
+            return "Edit refused: " + invalidEncodingMessage(charset);
         }
         catch (IOException e) {
             return "Read error before edit: " + e.getMessage();
@@ -987,8 +1200,18 @@ public class RefactoringProvider {
         // a write-to-temp-and-atomic-move, and the latter would give up the exact-byte FileObject semantics this write
         // exists to preserve. Documented rather than half-closed: a race that reads as closed is worse than an open one
         // someone can see.
+        byte[] encoded;
+        try {
+            encoded = encodeText(updated, charset);
+        }
+        catch (CharacterCodingException e) {
+            return "Edit refused: " + invalidEncodingMessage(charset);
+        }
+        catch (IOException e) {
+            return "Edit refused: " + e.getMessage();
+        }
         try (OutputStream out = fo.getOutputStream()) {
-            out.write(updated.getBytes(charset));
+            out.write(encoded);
         }
         catch (FileAlreadyLockedException lockEx) {
             // Locked means the file is open in the editor with unsaved changes — which may be changes the user made

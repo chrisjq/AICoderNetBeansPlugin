@@ -489,7 +489,7 @@ class CodexAppServerHandler implements CodexNotificationListener, CodexServerReq
                 LOG.log(Level.WARNING, "Codex update targets a file that is not there: {0}", filePath);
                 return null;
             }
-            String original = Files.readString(path, RefactoringProvider.resolveCharset(filePath));
+            String original = RefactoringProvider.decodeText(Files.readAllBytes(path), RefactoringProvider.resolveCharset(filePath));
             return applyUnifiedDiff(original, diffHunk);
         } // RuntimeException covers InvalidPathException from Path.of — a malformed path must decline the set, not
         // escape into the JSON-RPC dispatch as an internal error.
