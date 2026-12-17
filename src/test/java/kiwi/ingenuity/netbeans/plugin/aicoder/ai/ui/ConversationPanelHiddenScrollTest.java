@@ -1,7 +1,6 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui;
 
 import java.awt.Dimension;
-import java.awt.GraphicsEnvironment;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JFrame;
@@ -9,9 +8,9 @@ import javax.swing.JPanel;
 import javax.swing.JScrollBar;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,11 +18,11 @@ import org.junit.jupiter.api.Test;
  * while hidden; showing the tab rebuilds it and the deferred hierarchy callback must restore the conversation scroll
  * only when auto-scroll is enabled.
  */
+@GuiTest
 class ConversationPanelHiddenScrollTest {
 
     @Test
     void showingAGrownHiddenTabReturnsToBottomWhenAutoScrollIsEnabled() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a real showing Swing hierarchy");
         Fixture fixture = onEdt(Fixture::new);
         try {
             onEdt(() -> {
@@ -51,7 +50,6 @@ class ConversationPanelHiddenScrollTest {
 
     @Test
     void showingAGrownHiddenTabKeepsScrollPositionWhenAutoScrollIsDisabled() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a real showing Swing hierarchy");
         Fixture fixture = onEdt(Fixture::new);
         try {
             int original = onEdt(() -> {

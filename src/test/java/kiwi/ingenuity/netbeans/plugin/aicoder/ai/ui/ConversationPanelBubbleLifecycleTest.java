@@ -1,7 +1,6 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui;
 
 import java.awt.Dimension;
-import java.awt.GraphicsEnvironment;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,8 +9,8 @@ import javax.swing.JFrame;
 import javax.swing.JScrollBar;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiMessage;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.*;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class ConversationPanelBubbleLifecycleTest {
@@ -231,9 +230,9 @@ class ConversationPanelBubbleLifecycleTest {
         });
     }
 
+    @GuiTest
     @Test
     void autoScrollFollowsSystemRowAddedMidStream() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a showing Swing hierarchy");
         AtomicReference<ConversationPanel> conversation = new AtomicReference<>();
         JFrame frame = onEdt(() -> {
             ConversationPanel panel = panel();

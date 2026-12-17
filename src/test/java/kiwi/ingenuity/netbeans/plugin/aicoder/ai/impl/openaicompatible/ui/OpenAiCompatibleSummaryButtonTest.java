@@ -1,15 +1,15 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
-import java.awt.GraphicsEnvironment;
 import java.util.concurrent.TimeUnit;
 import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+@GuiTest
 class OpenAiCompatibleSummaryButtonTest {
 
     private static final class Snapshot {
@@ -34,7 +34,6 @@ class OpenAiCompatibleSummaryButtonTest {
     @Test
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void aSummaryEnablesTheButtonWithTheSummaryTooltip() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleInfoBarExtension ext = new OpenAiCompatibleInfoBarExtension();
 
         Snapshot s = after(ext, "## Goal\nship it", false);
@@ -46,7 +45,6 @@ class OpenAiCompatibleSummaryButtonTest {
     @Test
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void noSummaryDisablesTheButtonWithNoSummaryTooltip() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleInfoBarExtension ext = new OpenAiCompatibleInfoBarExtension();
 
         Snapshot s = after(ext, null, false);
@@ -58,7 +56,6 @@ class OpenAiCompatibleSummaryButtonTest {
     @Test
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void trimmingInsteadOfSummarisingDisablesTheButtonWithTheTrimmedTooltip() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleInfoBarExtension ext = new OpenAiCompatibleInfoBarExtension();
 
         Snapshot s = after(ext, null, true);

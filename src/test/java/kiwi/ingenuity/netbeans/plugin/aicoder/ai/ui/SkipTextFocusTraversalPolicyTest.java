@@ -11,6 +11,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.AskUserQuestionEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.ConfirmEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
@@ -34,13 +35,13 @@ class SkipTextFocusTraversalPolicyTest {
     }
 
     /**
-     * accept() must return false for a WrappingHtmlLabel (keeps it out of the Tab order while it remains
-     * focusable for click-to-copy) and true for a visible, enabled, focusable JButton. The JButton must be in
-     * a realized hierarchy so that LayoutFocusTraversalPolicy.super.accept() passes its isDisplayable()
-     * check.
+     * accept() must return false for a WrappingHtmlLabel (keeps it out of the Tab order while it remains focusable for
+     * click-to-copy) and true for a visible, enabled, focusable JButton. The JButton must be in a realized hierarchy so
+     * that LayoutFocusTraversalPolicy.super.accept() passes its isDisplayable() check.
      *
      * Would FAIL without the instanceof WrappingHtmlLabel guard in accept().
      */
+    @GuiTest
     @Test
     void accept_skipsWrappingHtmlLabel_passesJButton() throws Exception {
         onEdt(() -> {
@@ -59,9 +60,9 @@ class SkipTextFocusTraversalPolicyTest {
 
                 // accept is protected; directly callable from the same package.
                 assertFalse(policy.accept(label),
-                        "accept must return false for WrappingHtmlLabel (keep out of Tab order)");
+                            "accept must return false for WrappingHtmlLabel (keep out of Tab order)");
                 assertTrue(policy.accept(btn),
-                        "accept must return true for a visible, enabled, focusable JButton");
+                           "accept must return true for a visible, enabled, focusable JButton");
             }
             finally {
                 frame.dispose();
@@ -71,9 +72,9 @@ class SkipTextFocusTraversalPolicyTest {
     }
 
     /**
-     * ConfirmPanel must set BOTH setFocusTraversalPolicyProvider(true) AND install a
-     * SkipTextFocusTraversalPolicy. The policy alone does nothing if the provider flag is absent — Tab would
-     * still traverse the parent's policy scope instead.
+     * ConfirmPanel must set BOTH setFocusTraversalPolicyProvider(true) AND install a SkipTextFocusTraversalPolicy. The
+     * policy alone does nothing if the provider flag is absent — Tab would still traverse the parent's policy scope
+     * instead.
      *
      * Would FAIL without the setFocusTraversalPolicyProvider(true) call in ConfirmPanel.
      */
@@ -85,16 +86,16 @@ class SkipTextFocusTraversalPolicyTest {
                     new CompletableFuture<>());
             ConfirmPanel panel = new ConfirmPanel(event);
             assertTrue(panel.isFocusTraversalPolicyProvider(),
-                    "ConfirmPanel must call setFocusTraversalPolicyProvider(true)");
+                       "ConfirmPanel must call setFocusTraversalPolicyProvider(true)");
             assertInstanceOf(SkipTextFocusTraversalPolicy.class, panel.getFocusTraversalPolicy(),
-                    "ConfirmPanel must install a SkipTextFocusTraversalPolicy");
+                             "ConfirmPanel must install a SkipTextFocusTraversalPolicy");
             return null;
         });
     }
 
     /**
-     * QuestionPanel must set BOTH setFocusTraversalPolicyProvider(true) AND install a
-     * SkipTextFocusTraversalPolicy — same rationale as the ConfirmPanel test above.
+     * QuestionPanel must set BOTH setFocusTraversalPolicyProvider(true) AND install a SkipTextFocusTraversalPolicy —
+     * same rationale as the ConfirmPanel test above.
      *
      * Would FAIL without the setFocusTraversalPolicyProvider(true) call in QuestionPanel.
      */
@@ -115,9 +116,9 @@ class SkipTextFocusTraversalPolicyTest {
                     questions, new CompletableFuture<>());
             QuestionPanel panel = new QuestionPanel(event);
             assertTrue(panel.isFocusTraversalPolicyProvider(),
-                    "QuestionPanel must call setFocusTraversalPolicyProvider(true)");
+                       "QuestionPanel must call setFocusTraversalPolicyProvider(true)");
             assertInstanceOf(SkipTextFocusTraversalPolicy.class, panel.getFocusTraversalPolicy(),
-                    "QuestionPanel must install a SkipTextFocusTraversalPolicy");
+                             "QuestionPanel must install a SkipTextFocusTraversalPolicy");
             return null;
         });
     }

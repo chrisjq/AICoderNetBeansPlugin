@@ -18,11 +18,13 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToo
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
+@GuiTest
 class ExternalPluginsSettingsPanelTest {
 
     private static final String CODE_NAME = "kiwi.example.notes";

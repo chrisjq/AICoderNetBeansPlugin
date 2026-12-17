@@ -2,27 +2,21 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.swing.JButton;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+@GuiTest
 class ExtraHeadersEditorTest {
-
-    @BeforeEach
-    void notHeadless() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
-    }
 
     private static <T extends Component> List<T> find(Component root, Class<T> type) {
         List<T> found = new ArrayList<>();

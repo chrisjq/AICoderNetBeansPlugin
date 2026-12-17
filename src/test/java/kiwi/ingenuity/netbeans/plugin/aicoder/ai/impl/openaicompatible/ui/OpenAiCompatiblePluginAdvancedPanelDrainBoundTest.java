@@ -1,22 +1,21 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
-import java.awt.GraphicsEnvironment;
 import java.time.Duration;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.debuglog.BackendDebugLogWriter;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatiblePluginSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
+@GuiTest
 @ResourceLock("aicoder-debuglog")
 class OpenAiCompatiblePluginAdvancedPanelDrainBoundTest {
 
     @Test
     @Timeout(10)
     void savingSetsTheShutdownDrainBoundFromTheSavedSeconds() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         long savedSeconds = OpenAiCompatiblePluginSettings.getDebugLogDrainSeconds();
         Duration savedBound = BackendDebugLogWriter.shutdownDrainBound();
         try {

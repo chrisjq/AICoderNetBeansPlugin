@@ -21,6 +21,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.events.PiVersionVerifie
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.settings.PiPluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.settings.PiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessImplEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
+@GuiTest
 class PiAiInfoBarExtensionTest {
 
     private static final class RecordingListener implements PiInfoBarListener {
@@ -87,7 +89,7 @@ class PiAiInfoBarExtensionTest {
     void theInfoBarExposesNoImperativeSetterForTheVersionCheck() {
         for (java.lang.reflect.Method m : PiAiInfoBarExtension.class.getDeclaredMethods()) {
             assertFalse(m.getName().equals("setVersionCheck"),
-                    "the version check must arrive as a PiVersionCheckedEvent, not through a setter");
+                        "the version check must arrive as a PiVersionCheckedEvent, not through a setter");
         }
     }
 
@@ -106,7 +108,7 @@ class PiAiInfoBarExtensionTest {
     @Test
     void versionWarningButtonHiddenForATestedVersion() {
         PiAiInfoBarExtension ext = new PiAiInfoBarExtension(null,
-                new PiVersionCheck(PiVersionCheck.TESTED_MAJOR_MINOR + ".1"), null);
+                                                            new PiVersionCheck(PiVersionCheck.TESTED_MAJOR_MINOR + ".1"), null);
         assertFalse(ext.createComponents().get(3).isVisible());
     }
 
@@ -273,7 +275,7 @@ class PiAiInfoBarExtensionTest {
         modelCombo.setSelectedItem("github-copilot/gpt-5-mini");
 
         assertEquals("github-copilot/gpt-5-mini", listener.model,
-                "reselecting the original value after an external change must notify again");
+                     "reselecting the original value after an external change must notify again");
     }
 
     @Test
@@ -296,7 +298,7 @@ class PiAiInfoBarExtensionTest {
         levelCombo.setSelectedItem("high");
 
         assertEquals("high", listener.thinkingLevel,
-                "reselecting the original level after an external change must notify again");
+                     "reselecting the original level after an external change must notify again");
     }
 
     @Test
@@ -324,8 +326,8 @@ class PiAiInfoBarExtensionTest {
         listener.thinkingLevel = null;
         levelCombo.setSelectedItem(shown);
         assertNull(listener.thinkingLevel,
-                "reselecting the value already shown must be a no-op — lastNotifiedThinkingLevel must agree "
-                + "with the combo after the refresh dropped the injected level");
+                   "reselecting the value already shown must be a no-op — lastNotifiedThinkingLevel must agree "
+                   + "with the combo after the refresh dropped the injected level");
     }
 
     @Test
@@ -409,7 +411,7 @@ class PiAiInfoBarExtensionTest {
         JComboBox<String> modelCombo = (JComboBox<String>) ext.createComponents().get(0);
 
         assertEquals(List.of("p1/m1", "p2/m2"), items(modelCombo),
-                "the bus does not replay, so the constructor's cached snapshot is the only way a late bar sees the list");
+                     "the bus does not replay, so the constructor's cached snapshot is the only way a late bar sees the list");
     }
 
     @Test
@@ -440,7 +442,7 @@ class PiAiInfoBarExtensionTest {
         deliver(ext, new AvailableModelsEvent(List.of("catalog/a", "catalog/b")));
 
         assertEquals(List.of("session/only"), items(modelCombo),
-                "once the running pi has reported its models, the type-wide catalog must not overwrite them");
+                     "once the running pi has reported its models, the type-wide catalog must not overwrite them");
     }
 
     @Test

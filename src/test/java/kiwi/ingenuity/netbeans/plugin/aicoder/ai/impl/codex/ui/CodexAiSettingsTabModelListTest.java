@@ -2,7 +2,6 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.ui;
 
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -11,11 +10,11 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.CodexAiImplementation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings.CodexPluginSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -25,6 +24,7 @@ import org.junit.jupiter.api.Timeout;
  * and selectable, and {@code auto} stays first. The tab listens to the catalogue only while it is displayed, so each
  * test shows it in a frame. Swing work runs on the EDT.
  */
+@GuiTest
 class CodexAiSettingsTabModelListTest {
 
     @BeforeEach
@@ -42,7 +42,6 @@ class CodexAiSettingsTabModelListTest {
     @Test
     @Timeout(15)
     void aTabWithAnEmptyCatalogIsSeededFromThePersistedList() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "the settings tab needs a display");
         List<String> before = CodexAiImplementation.modelCatalog().getCachedModels();
         JFrame[] frame = new JFrame[1];
         CodexAiSettingsTab[] tab = new CodexAiSettingsTab[1];
@@ -69,7 +68,6 @@ class CodexAiSettingsTabModelListTest {
     @Test
     @Timeout(15)
     void aStoredCustomModelSurvivesACatalogRefreshAndAutoStaysFirst() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "the settings tab needs a display");
         String savedModel = CodexPluginSettings.getModel();
         List<String> before = CodexAiImplementation.modelCatalog().getCachedModels();
         JFrame[] frame = new JFrame[1];
@@ -102,7 +100,6 @@ class CodexAiSettingsTabModelListTest {
     @Test
     @Timeout(15)
     void aCatalogRefreshAndALoadDoNotMarkTheTabDirty() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "the settings tab needs a display");
         List<String> before = CodexAiImplementation.modelCatalog().getCachedModels();
         JFrame[] frame = new JFrame[1];
         CodexAiSettingsTab[] tab = new CodexAiSettingsTab[1];

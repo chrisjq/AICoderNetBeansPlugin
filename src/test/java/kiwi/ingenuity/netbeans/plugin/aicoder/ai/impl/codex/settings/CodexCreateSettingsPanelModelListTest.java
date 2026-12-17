@@ -2,7 +2,6 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings;
 
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComboBox;
@@ -10,11 +9,11 @@ import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiModelCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.CodexAiImplementation;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -23,6 +22,7 @@ import org.junit.jupiter.api.Timeout;
  * The Codex session-create panel keeps a custom model after its catalogue refreshes: the stored model stays selected
  * and selectable, and {@code auto} stays first. Swing work runs on the EDT.
  */
+@GuiTest
 class CodexCreateSettingsPanelModelListTest {
 
     @BeforeEach
@@ -40,7 +40,6 @@ class CodexCreateSettingsPanelModelListTest {
     @Test
     @Timeout(15)
     void aStoredCustomModelSurvivesACatalogRefreshAndAutoStaysFirst() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "the create panel needs a display");
         AiModelCatalog catalog = new AiModelCatalog(AiTypeEnum.CODEX);
         CodexCreateSettingsPanel[] holder = new CodexCreateSettingsPanel[1];
         SwingUtilities.invokeAndWait(() -> {

@@ -35,6 +35,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.ConfigTemplate;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpToolsDocumentation;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings.AiSessionConfigPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings.AiSessionConfigPanelMode;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,8 +45,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class AiManagerModelTest {
+
+    @TempDir
+    Path tempDir;
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
@@ -146,8 +151,8 @@ class AiManagerModelTest {
 
     @Test
     void sessionOpenProjectFlagIsPrecomputedFromSuppliedDirs() throws IOException {
-        Path openDir = Files.createTempDirectory("aicoder-open");
-        Path closedDir = Files.createTempDirectory("aicoder-closed");
+        Path openDir = Files.createDirectory(tempDir.resolve("open"));
+        Path closedDir = Files.createDirectory(tempDir.resolve("closed"));
         Instant now = Instant.now();
         AiSession open = session("o", "Open", openDir.toString(), now, now);
         AiSession closed = session("c", "Closed", closedDir.toString(), now, now);
@@ -169,8 +174,8 @@ class AiManagerModelTest {
 
     @Test
     void sessionProjectOpenFlagMatchesSymlinkedAliases() throws IOException {
-        Path real = Files.createTempDirectory("aicoder-real");
-        Path aliasParent = Files.createTempDirectory("aicoder-alias-parent");
+        Path real = Files.createDirectory(tempDir.resolve("real"));
+        Path aliasParent = Files.createDirectory(tempDir.resolve("alias-parent"));
         Path alias = aliasParent.resolve("alias");
         if (!aliasIsSupported(real, alias)) {
             return;
@@ -222,6 +227,7 @@ class AiManagerModelTest {
         assertEquals(1, sorter.convertRowIndexToModel(0));
     }
 
+    @GuiTest
     @Test
     void sessionAndTemplateModesBindGenericSettingsButGlobalModeRejectsThem() throws Exception {
         AiSessionSettings values = configuredSettings();
@@ -258,6 +264,7 @@ class AiManagerModelTest {
         });
     }
 
+    @GuiTest
     @Test
     void templateModeExposesEditableMcpSteering() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.TEMPLATE));
@@ -282,6 +289,7 @@ class AiManagerModelTest {
      * {@code loadSession(AiSessionSettings)} unconditionally re-hiding it afterwards, so the control vanished the
      * moment a template was selected or the editor cleared.
      */
+    @GuiTest
     @Test
     void templateModeRoundTripsMessagingValues() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.TEMPLATE));
@@ -301,6 +309,7 @@ class AiManagerModelTest {
         assertTrue(target.effectiveAllowIdleWatcherTimer());
     }
 
+    @GuiTest
     @Test
     void templatePanelsUseDistinctRowsAfterOpenAiLoad() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.TEMPLATE));
@@ -316,6 +325,7 @@ class AiManagerModelTest {
         }
     }
 
+    @GuiTest
     @Test
     void templateModeKeepsMcpSteeringVisibleAfterLoadSession() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.TEMPLATE));
@@ -351,6 +361,7 @@ class AiManagerModelTest {
                    "MCP steering checkbox must stay enabled in TEMPLATE mode after loadSession(new AiSessionSettings())");
     }
 
+    @GuiTest
     @Test
     void sessionModeShowsTheMcpSteeringSwitchForATypeThatSupportsItAndRoundTripsIt() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.SESSION));
@@ -382,6 +393,7 @@ class AiManagerModelTest {
         assertFalse(target.mcpSteering(), "a change made in the session dialog is saved");
     }
 
+    @GuiTest
     @Test
     void sessionModeHidesTheMcpSteeringSwitchWhenNoAiTypeIsKnown() throws Exception {
         AiSessionConfigPanel panel = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.SESSION));
@@ -396,6 +408,7 @@ class AiManagerModelTest {
         assertFalse(steeringPanel.isEnabled());
     }
 
+    @GuiTest
     @Test
     void globalModeHoldsNoSessionDefaultsAndNoDuplicateOfTheOptionsBannerNote() throws Exception {
         AiSessionConfigPanel global = onEdt(() -> new AiSessionConfigPanel(AiSessionConfigPanelMode.GLOBAL));
@@ -418,6 +431,7 @@ class AiManagerModelTest {
         }
     }
 
+    @GuiTest
     @Test
     void applyGlobalStopsWritingTheSessionDefaultsThatMovedToTheDefaultTemplate() throws Exception {
         int previous = PluginSettings.getMaxHistory();
@@ -440,6 +454,7 @@ class AiManagerModelTest {
         }
     }
 
+    @GuiTest
     @Test
     void mcpToolsPanelIsBuiltOnlyForSessionMode() throws Exception {
         for (AiSessionConfigPanelMode mode : List.of(AiSessionConfigPanelMode.GLOBAL,

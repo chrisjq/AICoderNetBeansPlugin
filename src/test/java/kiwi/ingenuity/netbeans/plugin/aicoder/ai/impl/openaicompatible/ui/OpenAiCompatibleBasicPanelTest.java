@@ -2,7 +2,6 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.GraphicsEnvironment;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -32,9 +31,9 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatibleSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.SavedServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import static org.junit.jupiter.api.Assertions.*;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -43,6 +42,7 @@ import org.junit.jupiter.api.Timeout;
  * The Basic panel's load/applyTo round trip: every P0b field survives, the base URL is normalised on apply, and a typed
  * key marks the session as having one.
  */
+@GuiTest
 class OpenAiCompatibleBasicPanelTest {
 
     @BeforeEach
@@ -53,7 +53,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aPartlyFailedSessionKeySaveDeletesTheKeyThatSavedAndKeepsTheStagedKey() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         AiSession saved = AiSession.create("/tmp", AiTypeEnum.OPENAI_COMPATIBLE);
         AiSession broken = AiSession.create("/tmp", AiTypeEnum.OPENAI_COMPATIBLE);
         String brokenKey = "aicoder.openai_compatible." + broken.id();
@@ -133,7 +132,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aFailedKeySaveIsRetriedByTheNextApplyAndTheStagedKeyIsKeptUntilItSucceeds() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         boolean[] working = {false};
         SessionSecrets secrets = new SessionSecrets("retry", keyring(entries, working), Runnable::run, false);
@@ -161,7 +159,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void revertPutsBackTheKeyThatWasThereWhenTheFormLoaded() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         entries.put("aicoder.openai_compatible.revert", "old-key".toCharArray());
         boolean[] working = {true};
@@ -192,7 +189,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void revertWithNoPreviousKeyClearsTheKeyTheFormSaved() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         boolean[] working = {true};
         SessionSecrets secrets = new SessionSecrets("revert-none", keyring(entries, working), Runnable::run, false);
@@ -220,7 +216,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void everyFieldSurvivesALoadApplyRoundTrip() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleSessionSettings source = new OpenAiCompatibleSessionSettings();
         source.setServerType(ServerTypeEnum.LM_STUDIO);
@@ -254,7 +249,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void baseUrlIsNormalisedOnApplyAndASlashV1IsRemoved() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleSessionSettings source = new OpenAiCompatibleSessionSettings();
         source.setBaseUrl("https://host/v1/chat/completions");
@@ -276,7 +270,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void zeroContextOverrideMeansAutoAndSurvivesAsZero() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleSessionSettings source = new OpenAiCompatibleSessionSettings();
         source.setContextWindowOverride(0);
@@ -298,7 +291,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aTypedKeyMarksTheSessionAsHavingOneAndIsHeldInMemory() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleSessionSettings source = new OpenAiCompatibleSessionSettings();
         source.setApiKeySet(false);
@@ -323,7 +315,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void applyingAnUnchangedTypedKeySavesItForAnExistingSession() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         Map<String, char[]> keyring = new HashMap<>();
         SecretStore store = new SecretStore() {
@@ -364,7 +355,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void rejectedProbeExecutorReEnablesTestButton() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleBasicPanel panel = new OpenAiCompatibleBasicPanel(null,
                                                                           OpenAiCompatibleLimits.defaults(), (name, value) -> CompletableFuture.completedFuture(true),
                                                                           command -> {
@@ -383,7 +373,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void stagedChangeDoesNotWriteUntilApply() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> keyring = new HashMap<>();
         SecretStore store = new SecretStore() {
             public char[] read(String key) {
@@ -416,7 +405,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void stagedClearDoesNotDeleteUntilApply() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> keyring = new HashMap<>();
         keyring.put("aicoder.openai_compatible.clear-staged", "stored".toCharArray());
         SecretStore store = new SecretStore() {
@@ -447,7 +435,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void keySaveFutureReportsFalseAndClearRemovesPendingSave() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         SecretStore forgetful = new SecretStore() {
             @Override
@@ -492,7 +479,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void testConnectionUsesAdvertisedReasoningLevelsForTheSelectedModel() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleBasicPanel panel = new OpenAiCompatibleBasicPanel();
         try {
@@ -520,7 +506,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void testConnectionUsesFallbackLevelsWhenTheServerDoesNotAdvertiseAny() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleBasicPanel panel = new OpenAiCompatibleBasicPanel();
         try {
@@ -535,7 +520,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void pickingASavedServerWithAKeyStagesUrlTypeAndKey() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         SavedServer server = SavedServer.create("Entry", "http://h:1", ServerTypeEnum.LLAMA_CPP);
         OpenAiCompatiblePluginSettings.useForTest(MemoryPreferences.create());
@@ -566,7 +550,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void pickingASavedServerWithoutAKeyClearsTheSessionKey() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         entries.put("aicoder.openai_compatible.session-clear", "old".toCharArray());
         SavedServer server = SavedServer.create("No key", "http://h:2", ServerTypeEnum.AUTO);
@@ -594,7 +577,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void cancelLeavesTheSessionUntouched() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         SavedServer server = SavedServer.create("Entry", "http://h:3", ServerTypeEnum.AUTO);
         SecretStore store = keyring(entries, new boolean[]{true});
@@ -617,7 +599,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void newSessionStartsOnTheDefaultServer() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         SavedServer server = SavedServer.create("Default", "http://d:1", ServerTypeEnum.AUTO);
         OpenAiCompatiblePluginSettings.useForTest(MemoryPreferences.create());
         OpenAiCompatiblePluginSettings.setSavedServers(List.of(server));
@@ -638,7 +619,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void typedCustomUrlIsKept() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleBasicPanel panel = new OpenAiCompatibleBasicPanel();
         try {
             panel.load(new OpenAiCompatibleSessionSettings());
@@ -655,7 +635,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void reloadingTheSavedServerListStagesNothing() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setBaseUrl("http://original:9");
         settings.setServerType(ServerTypeEnum.LLAMA_CPP);
@@ -685,7 +664,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aFailedReadOfALaterPickRestoresTheStateBeforeTheFirstPick() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         SecretStore store = new SecretStore() {
             @Override
@@ -735,7 +713,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void pickingAnEntryShowsItsUrlNotTheRecord() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         SavedServer server = SavedServer.create("Entry", "http://entry:2", ServerTypeEnum.AUTO);
         OpenAiCompatiblePluginSettings.useForTest(MemoryPreferences.create());
         OpenAiCompatiblePluginSettings.setSavedServers(List.of(server));
@@ -755,7 +732,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aKeyReadErrorKeepsTheSessionKey() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         SecretStore store = new SecretStore() {
             @Override
@@ -805,7 +781,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void aSlowFirstPickCannotOverrideTheSecond() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Deque<Runnable> tasks = new ArrayDeque<>();
         Map<String, char[]> entries = new HashMap<>();
         SecretStore store = keyring(entries, new boolean[]{true});
@@ -836,7 +811,6 @@ class OpenAiCompatibleBasicPanelTest {
     @Test
     @Timeout(15)
     void okRightAfterAPickSavesThePickedKey() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         Map<String, char[]> entries = new HashMap<>();
         SecretStore store = keyring(entries, new boolean[]{true});
         SavedServer server = SavedServer.create("Entry", "http://entry:4", ServerTypeEnum.AUTO);

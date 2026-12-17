@@ -4,13 +4,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.PiModelDiscovery;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.PiVersionCheck;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.settings.PiPluginSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@GuiTest
 class PiAiSettingsTabTest {
 
     /**
@@ -167,14 +172,12 @@ class PiAiSettingsTabTest {
         assertEquals(NOT_VERIFIED_TEXT, tab.versionStatusLabelTextForTests());
     }
 
-    // FLAKY (seen 2026-10-20/22): fails intermittently in the full suite but passes when run alone.
-    // Observed: "the button starts disabled the moment Refresh is clicked" expected false but was true (line 194). Likely cause: EDT/background timing; the first refresh can finish and re-enable the button before the assertion runs. Re-run alone before treating a failure as real.
     /**
-     * {@code PiModelDiscovery.discoverAsync} guarantees exactly one terminal {@code onResult} call for every outcome,
-     * including the busy-skip case (a discovery already in progress). Occupies that shared in-progress latch with a
-     * slow discovery of our own first, so the tab's own Refresh call is very likely to land on the busy-skip path — but
-     * the assertion holds either way (busy-skip, or a real attempt of its own against a bad path that fails fast and
-     * exhausts its retries), since both converge on the button coming back.
+     * Occupies the shared in-progress latch of {@code PiModelDiscovery} with a slow discovery, so the Refresh click
+     * takes the busy-skip path. That path calls back at once, but the tab re-enables the button from a callback queued
+     * with {@code invokeLater}. The click and the read of the button state run in one EDT task, so no queued task can
+     * run between them: the button must be disabled the moment Refresh is clicked. The button is then polled until the
+     * queued re-enable runs.
      */
     @Test
     void handleRefreshModels_secondCallWhileOneIsInProgress_stillReEnablesTheButton(@TempDir Path dir) throws Exception {
@@ -183,15 +186,17 @@ class PiAiSettingsTabTest {
         slowExe.toFile().setExecutable(true);
 
         CountDownLatch slowDiscoveryDone = new CountDownLatch(1);
-        kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.PiModelDiscovery.discoverAsync(slowExe.toString(),
-                                                                                         models -> slowDiscoveryDone.countDown());
+        PiModelDiscovery.discoverAsync(slowExe.toString(), models -> slowDiscoveryDone.countDown());
 
         PiAiSettingsTab tab = new PiAiSettingsTab();
         tab.load();
 
-        tab.triggerRefreshForTests();
-
-        assertFalse(tab.refreshModelsButtonEnabledForTests(), "the button starts disabled the moment Refresh is clicked");
+        AtomicBoolean enabledRightAfterClick = new AtomicBoolean(true);
+        SwingUtilities.invokeAndWait(() -> {
+            tab.triggerRefreshForTests();
+            enabledRightAfterClick.set(tab.refreshModelsButtonEnabledForTests());
+        });
+        assertFalse(enabledRightAfterClick.get(), "the button is disabled the moment Refresh is clicked");
         waitUntil(tab::refreshModelsButtonEnabledForTests);
 
         assertTrue(slowDiscoveryDone.await(5, TimeUnit.SECONDS),
@@ -201,7 +206,14 @@ class PiAiSettingsTabTest {
     private static void waitUntil(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + 5_000_000_000L;
         while (System.nanoTime() < deadline) {
-            if (condition.getAsBoolean()) {
+            AtomicBoolean satisfied = new AtomicBoolean();
+            try {
+                SwingUtilities.invokeAndWait(() -> satisfied.set(condition.getAsBoolean()));
+            }
+            catch (java.lang.reflect.InvocationTargetException ex) {
+                throw new AssertionError(ex.getCause());
+            }
+            if (satisfied.get()) {
                 return;
             }
             Thread.sleep(20);

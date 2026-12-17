@@ -1,6 +1,5 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ui;
 
-import java.awt.GraphicsEnvironment;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -22,10 +21,10 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.SessionPersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.TemplatePersistenceManager;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Create path with a settings panel whose key state the test controls, and count the creations that reach the test
  * hook.
  */
+@GuiTest
 @Timeout(20)
 class SessionPickerDialogTest {
 
@@ -43,7 +43,6 @@ class SessionPickerDialogTest {
 
     @Test
     void createProceedsOnceWhenKeyStateIsAlreadyReady() throws Exception {
-        assumeFalse(GraphicsEnvironment.isHeadless());
         SessionPickerDialog dialog = newDialog(CompletableFuture.completedFuture(null));
         try {
             AtomicInteger runs = new AtomicInteger();
@@ -63,7 +62,6 @@ class SessionPickerDialogTest {
 
     @Test
     void createWaitsForAPendingKeyStateThenProceedsOnce() throws Exception {
-        assumeFalse(GraphicsEnvironment.isHeadless());
         CompletableFuture<Void> ready = new CompletableFuture<>();
         SessionPickerDialog dialog = newDialog(ready);
         try {

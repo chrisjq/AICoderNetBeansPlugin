@@ -9,6 +9,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -18,16 +19,16 @@ import org.junit.jupiter.api.Test;
 /**
  * Regression coverage for the shared-code fix (Boss review, 2026-09-19): several {@code AiSessionHost.
  * updateSessionSettings} callers reach {@link AiInfoBar#setAutoAccept}/
- * {@link AiInfoBar#setSaveHistory}/{@link AiInfoBar#setStatusMessage}/{@link AiInfoBar#setProcessing} from a
- * background thread — Grok's clear-invalid-effort callback (its own turn thread), OpenCode's and Codex's
- * session-established callbacks (their own ACP/handshake threads), and backends' status reports. Mutating
- * Swing components off the EDT is undefined behaviour. All four setters now self-dispatch to the EDT when
- * called off it, mirroring every other Swing-mutating setter in this codebase (e.g. the various
- * {@code *AiInfoBarExtension} classes). Every test method here runs on the JUnit thread, which is not the EDT
- * — exactly the condition that exposes the bug — matching {@code CodexAiImplementationTest}'s/
- * {@code GrokAiInfoBarExtensionTest}'s idiom of flushing with {@code SwingUtilities.invokeAndWait(() -> {})}
- * before asserting.
+ * {@link AiInfoBar#setSaveHistory}/{@link AiInfoBar#setStatusMessage}/{@link AiInfoBar#setProcessing} from a background
+ * thread — Grok's clear-invalid-effort callback (its own turn thread), OpenCode's and Codex's session-established
+ * callbacks (their own ACP/handshake threads), and backends' status reports. Mutating Swing components off the EDT is
+ * undefined behaviour. All four setters now self-dispatch to the EDT when called off it, mirroring every other
+ * Swing-mutating setter in this codebase (e.g. the various {@code *AiInfoBarExtension} classes). Every test method here
+ * runs on the JUnit thread, which is not the EDT — exactly the condition that exposes the bug — matching
+ * {@code CodexAiImplementationTest}'s/ {@code GrokAiInfoBarExtensionTest}'s idiom of flushing with
+ * {@code SwingUtilities.invokeAndWait(() -> {})} before asserting.
  */
+@GuiTest
 class AiInfoBarTest {
 
     private static JCheckBox checkBoxWithText(Container root, String text) {
@@ -61,8 +62,8 @@ class AiInfoBarTest {
     }
 
     /**
-     * Identified by its right-alignment (set once, in the constructor) rather than by text, since its text is
-     * exactly what these tests are mutating.
+     * Identified by its right-alignment (set once, in the constructor) rather than by text, since its text is exactly
+     * what these tests are mutating.
      */
     private static JLabel rightAlignedLabel(Container root) {
         for (Component c : root.getComponents()) {
@@ -117,8 +118,8 @@ class AiInfoBarTest {
         SwingUtilities.invokeAndWait(() -> {
             infoBar.setAutoAccept(true);
             assertTrue(autoAcceptCheck.isSelected(),
-                    "an EDT caller must see the update applied synchronously, with no invokeLater round trip — "
-                    + "existing EDT callers' behaviour must not change");
+                       "an EDT caller must see the update applied synchronously, with no invokeLater round trip — "
+                       + "existing EDT callers' behaviour must not change");
         });
     }
 
@@ -145,7 +146,7 @@ class AiInfoBarTest {
         SwingUtilities.invokeAndWait(() -> {
             infoBar.setStatusMessage("Busy");
             assertEquals("Busy", statusLabel.getText(),
-                    "an EDT caller must see the update applied synchronously, with no invokeLater round trip");
+                         "an EDT caller must see the update applied synchronously, with no invokeLater round trip");
         });
     }
 
@@ -175,7 +176,7 @@ class AiInfoBarTest {
             infoBar.setBusy(true, true);
             infoBar.hideStop();
             assertFalse(stopButton.isVisible(),
-                    "an EDT caller must see the update applied synchronously, with no invokeLater round trip");
+                        "an EDT caller must see the update applied synchronously, with no invokeLater round trip");
         });
     }
 
@@ -203,7 +204,7 @@ class AiInfoBarTest {
             }
         });
         assertTrue(edtStarted.await(10, TimeUnit.SECONDS),
-                "EDT must reach the blocking task before the setter is called");
+                   "EDT must reach the blocking task before the setter is called");
         try {
             offEdtCall.run();
             assertNotYetApplied.run();
@@ -226,8 +227,8 @@ class AiInfoBarTest {
         assertDeferredOffEdtApplication(
                 () -> infoBar.setAutoAccept(true),
                 () -> assertFalse(autoAcceptCheck.isSelected(),
-                        "off-EDT setAutoAccept must not apply synchronously on the calling thread "
-                        + "— without the guard this assert would already see the checkbox selected"),
+                                  "off-EDT setAutoAccept must not apply synchronously on the calling thread "
+                                  + "— without the guard this assert would already see the checkbox selected"),
                 () -> assertTrue(autoAcceptCheck.isSelected(), "the checkbox must be selected once the EDT catches up"));
     }
 
@@ -241,8 +242,8 @@ class AiInfoBarTest {
         assertDeferredOffEdtApplication(
                 () -> infoBar.setSaveHistory(true),
                 () -> assertFalse(saveHistoryCheck.isSelected(),
-                        "off-EDT setSaveHistory must not apply synchronously on the calling thread "
-                        + "— without the guard this assert would already see the checkbox selected"),
+                                  "off-EDT setSaveHistory must not apply synchronously on the calling thread "
+                                  + "— without the guard this assert would already see the checkbox selected"),
                 () -> assertTrue(saveHistoryCheck.isSelected(), "the checkbox must be selected once the EDT catches up"));
     }
 
@@ -256,10 +257,10 @@ class AiInfoBarTest {
         assertDeferredOffEdtApplication(
                 () -> infoBar.setStatusMessage("Busy"),
                 () -> assertEquals(original, statusLabel.getText(),
-                        "off-EDT setStatusMessage must not apply synchronously on the calling thread "
-                        + "— without the guard this assert would already see the label updated"),
+                                   "off-EDT setStatusMessage must not apply synchronously on the calling thread "
+                                   + "— without the guard this assert would already see the label updated"),
                 () -> assertEquals("Busy", statusLabel.getText(),
-                        "the label must be updated once the EDT catches up"));
+                                   "the label must be updated once the EDT catches up"));
     }
 
     @Test
@@ -273,10 +274,10 @@ class AiInfoBarTest {
         assertDeferredOffEdtApplication(
                 () -> infoBar.hideStop(),
                 () -> assertTrue(stopButton.isVisible(),
-                        "off-EDT hideStop must not apply synchronously on the calling thread "
-                        + "— without the guard this assert would already see the Stop button hidden"),
+                                 "off-EDT hideStop must not apply synchronously on the calling thread "
+                                 + "— without the guard this assert would already see the Stop button hidden"),
                 () -> assertFalse(stopButton.isVisible(),
-                        "the Stop button must be hidden once the EDT catches up"));
+                                  "the Stop button must be hidden once the EDT catches up"));
     }
 
     @Test
@@ -288,13 +289,13 @@ class AiInfoBarTest {
         SwingUtilities.invokeAndWait(() -> {
             infoBar.setBusy(true, false);
             assertFalse(stopButton.isVisible(),
-                    "non-cancellable busy work must not expose a Stop button");
+                        "non-cancellable busy work must not expose a Stop button");
             infoBar.setBusy(true, true);
             assertTrue(stopButton.isVisible(),
-                    "cancellable busy work must expose a Stop button");
+                       "cancellable busy work must expose a Stop button");
             infoBar.setBusy(false, true);
             assertFalse(stopButton.isVisible(),
-                    "leaving busy must hide Stop regardless of the stale cancellable flag");
+                        "leaving busy must hide Stop regardless of the stale cancellable flag");
         });
     }
 
@@ -308,7 +309,7 @@ class AiInfoBarTest {
             infoBar.setBusy(true, true);
             infoBar.hideStop();
             assertFalse(stopButton.isVisible(),
-                    "Stop is hidden after the request but busy state remains owned by the backend");
+                        "Stop is hidden after the request but busy state remains owned by the backend");
         });
     }
 }

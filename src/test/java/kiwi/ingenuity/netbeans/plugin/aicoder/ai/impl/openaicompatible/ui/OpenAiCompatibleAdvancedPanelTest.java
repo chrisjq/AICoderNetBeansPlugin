@@ -3,7 +3,6 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
-import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JButton;
@@ -11,17 +10,17 @@ import javax.swing.JLabel;
 import javax.swing.JSpinner;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ServerTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatibleSessionSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+@GuiTest
 class OpenAiCompatibleAdvancedPanelTest {
 
     private static final int FIRST_BYTE = 0;
@@ -29,11 +28,6 @@ class OpenAiCompatibleAdvancedPanelTest {
     private static final int TOTAL = 2;
     private static final int MAX_TOOL_ROUNDS = 3;
     private static final int REPETITION = 6;
-
-    @BeforeEach
-    void notHeadless() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
-    }
 
     private static void collect(Component component, List<JSpinner> spinners, List<JButton> buttons) {
         if (component instanceof JSpinner spinner) {

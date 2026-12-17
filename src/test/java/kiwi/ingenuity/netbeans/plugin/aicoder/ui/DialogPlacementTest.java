@@ -1,11 +1,10 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ui;
 
-import java.awt.GraphicsEnvironment;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class DialogPlacementTest {
@@ -16,9 +15,9 @@ class DialogPlacementTest {
         assertNotNull(DialogPlacement.anchor(panel));
     }
 
+    @GuiTest
     @Test
     void anchorUsesWindowAncestorWhenShowing() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
         JFrame frame = new JFrame();
         try {
             JPanel panel = new JPanel();

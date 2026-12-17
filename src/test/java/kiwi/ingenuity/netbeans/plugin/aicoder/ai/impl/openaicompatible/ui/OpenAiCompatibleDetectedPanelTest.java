@@ -1,17 +1,17 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui;
 
-import java.awt.GraphicsEnvironment;
 import java.time.Instant;
 import java.util.List;
+import javax.swing.JPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ServerTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ToolCallingModeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.detect.DetectedFacts;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.detect.ServerKind;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.detect.WindowReading;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatibleSessionSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -29,9 +29,9 @@ class OpenAiCompatibleDetectedPanelTest {
     }
 
     @Test
+    @GuiTest
     @Timeout(10)
     void detectedOllamaShowsKindWindowAndCapabilities() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setServerType(ServerTypeEnum.AUTO);
         settings.setBaseUrl("http://127.0.0.1:11434");
@@ -53,9 +53,9 @@ class OpenAiCompatibleDetectedPanelTest {
     }
 
     @Test
+    @GuiTest
     @Timeout(10)
     void explicitTypeIsMarkedChosenAndOverrideWinsTheWindow() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setServerType(ServerTypeEnum.LM_STUDIO);
         settings.setContextWindowOverride(4096);
@@ -71,9 +71,9 @@ class OpenAiCompatibleDetectedPanelTest {
     }
 
     @Test
+    @GuiTest
     @Timeout(10)
     void missingFactsAreN_AWithUnreachableTooltip() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setServerType(ServerTypeEnum.AUTO);
         settings.setBaseUrl("http://localhost:11434");
@@ -94,12 +94,12 @@ class OpenAiCompatibleDetectedPanelTest {
     }
 
     @Test
+    @GuiTest
     @Timeout(10)
     void narrowPanelKeepsTheFirstCaptionAtTheLeftInset() {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing component creation needs a display");
 
         OpenAiCompatibleDetectedPanel detected = new OpenAiCompatibleDetectedPanel();
-        javax.swing.JPanel component = (javax.swing.JPanel) detected.component();
+        JPanel component = (JPanel) detected.component();
         component.setSize(component.getMinimumSize());
         component.doLayout();
 

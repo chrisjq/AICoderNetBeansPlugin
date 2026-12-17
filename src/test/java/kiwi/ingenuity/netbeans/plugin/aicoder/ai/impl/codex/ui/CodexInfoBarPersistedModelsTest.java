@@ -1,6 +1,5 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.ui;
 
-import java.awt.GraphicsEnvironment;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,14 +10,15 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.CodexAiImplementatio
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings.CodexPluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings.CodexSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+@GuiTest
 class CodexInfoBarPersistedModelsTest {
 
     private List<String> catalogBefore;
@@ -41,7 +41,6 @@ class CodexInfoBarPersistedModelsTest {
     @Test
     @Timeout(15)
     void anInfoBarWithAnEmptyCatalogOffersThePersistedList() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "the info bar needs a display");
         CodexPluginSettings.setDiscoveredModels(List.of("persisted-x"));
         CodexAiImplementation.modelCatalog().publish(List.of());
         AiSession session = new AiSession("codex-bar", "Test", null, AiTypeEnum.CODEX, null,

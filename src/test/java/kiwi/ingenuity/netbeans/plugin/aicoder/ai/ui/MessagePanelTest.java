@@ -6,6 +6,7 @@ import javax.swing.JEditorPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiMessage;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
  * uses; the rest of this class exercises the real, rendered {@link MessagePanel} for the collapse behaviour, which
  * depends on the actual Swing component tree ({@link MessagePanel#contentPanelForTest()}).
  */
+@GuiTest
 class MessagePanelTest {
 
     // ---- literalToHtml: none of Markdown's syntax may be interpreted ----

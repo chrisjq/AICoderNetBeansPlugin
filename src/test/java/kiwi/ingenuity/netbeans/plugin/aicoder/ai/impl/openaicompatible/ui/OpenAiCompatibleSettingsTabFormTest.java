@@ -12,15 +12,16 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ServerTyp
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.keys.SavedServerKeys;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.keys.SecretStore;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatiblePluginSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.testutil.MemoryPreferences;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+@GuiTest
 @Timeout(10)
 class OpenAiCompatibleSettingsTabFormTest {
 
@@ -54,7 +55,6 @@ class OpenAiCompatibleSettingsTabFormTest {
 
     @BeforeEach
     void isolatePreferences() {
-        Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
         prefs = MemoryPreferences.create();
         OpenAiCompatiblePluginSettings.useForTest(prefs);
     }
