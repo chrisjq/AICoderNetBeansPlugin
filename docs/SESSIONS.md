@@ -12,6 +12,8 @@ A session definition is saved under `~/.netbeans/.aicoder` in your home folder: 
 
 A backend may also keep per-session files under `~/.ai-coder/<backend key>/<sessionId>/` (`%APPDATA%\AI Coder` instead of `~/.ai-coder` on Windows). Examples are the [backend debug log](SETTINGS.md#general-and-session-settings) and, for OpenAI Compatible, the saved model context and memory notes ([its files](ai/openai_compatible/README.md#files)).
 
+Override these folders by adding JVM options to `netbeans_default_options` in `etc/netbeans.conf`: `-J-Daicoder.data.dir=<path>` for sessions, history, templates and locks, and `-J-Daicoder.config.dir=<path>` for plugin and backend configuration. Absolute paths are used directly; `~`, `~/` and relative paths resolve against your home folder. A path that contains spaces must be quoted. Empty values use the defaults; an existing file falls back to the default with a warning.
+
 ## Creating, opening, deleting
 
 Sessions are created, opened and deleted in the AI Manager ([UI guide](UI_GUIDE.md#ai-manager)) and configured in their own Session Configuration ([UI guide](UI_GUIDE.md#session-configuration)). A new session starts from the templates chosen in Create Session ([Templates](TEMPLATES.md#choosing-templates-when-creating-a-session)) and the backend's defaults. Deleting a session, after confirmation, removes its saved definition, its chat history and its backend's session folder.

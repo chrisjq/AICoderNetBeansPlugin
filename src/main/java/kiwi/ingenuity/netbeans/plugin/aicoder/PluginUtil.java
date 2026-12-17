@@ -24,7 +24,7 @@ public class PluginUtil {
         Path dir = (appData != null && !appData.isBlank())
                    ? Path.of(appData, StringConst.PLUGIN_NAME)
                    : Path.of(System.getProperty("user.home"), "." + PLUGIN_DIR_NAME);
-        return Files.createDirectories(dir);
+        return Files.createDirectories(FolderProperty.resolve("aicoder.config.dir", dir));
     }
 
     /**
@@ -46,9 +46,9 @@ public class PluginUtil {
     }
 
     /**
-     * Recursively deletes a session's per-session config directory ({@code ~/.ai-coder/{type}/{sessionId}/} —
-     * where AI implementations keep their logs, memory, and other per-session config). Best-effort: a no-op
-     * if the directory is absent, and never throws (cleanup must not fail a delete).
+     * Recursively deletes a session's per-session config directory ({@code ~/.ai-coder/{type}/{sessionId}/} — where AI
+     * implementations keep their logs, memory, and other per-session config). Best-effort: a no-op if the directory is
+     * absent, and never throws (cleanup must not fail a delete).
      */
     public static void deleteAiSessionConfigDir(AiTypeEnum t, String sessionId) {
         if (t == null || sessionId == null || sessionId.isBlank()) {

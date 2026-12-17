@@ -35,6 +35,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.FolderProperty;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
@@ -74,7 +75,7 @@ public class SessionPersistenceManager {
     }
 
     public static Path defaultBaseDir() {
-        return Path.of(System.getProperty("user.home"), ".netbeans", ".aicoder");
+        return FolderProperty.resolve("aicoder.data.dir", Path.of(System.getProperty("user.home"), ".netbeans", ".aicoder"));
     }
 
     private static void deleteRecursively(Path root) throws IOException {
