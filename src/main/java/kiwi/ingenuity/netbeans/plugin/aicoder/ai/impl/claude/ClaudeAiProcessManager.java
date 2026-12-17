@@ -11,8 +11,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.StringConst;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiProcessManager;
@@ -56,8 +67,10 @@ public class ClaudeAiProcessManager extends AiProcessManager {
     private static final String MCP_CONFIG_SERVERS_KEY = "mcpServers";
     private static final String MCP_CONFIG_URL_KEY = "url";
     private static final String MCP_CONFIG_FILE_NAME = "mcp-config.json";
+    private static final String CLAUDE_SETTINGS_FILE_NAME = "claude-settings.json";
     static final String MCP_UNAVAILABLE_NOTICE = StatusMessageUtil.formatMcpToolsUnavailable("Claude");
     private static final int MAX_STDERR_LINES = 100;
+    private static final Pattern CLI_VERSION = Pattern.compile("(?<![0-9])(\\d+)\\.(\\d+)\\.(\\d+)(?![0-9])");
     /**
      * Master switch for logging {@code input_json_delta} tool-input fragments to "ai json". Default OFF.
      *
@@ -235,6 +248,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
      */
     private static final Set<String> KNOWN_EFFORT_LEVELS = Set.of("low", "medium", "high", "xhigh", "max");
     private String launchedEffort;
+    private String launchedHookUrl;
     private int launchCount = 0;
 
     int cancelWatchdogMillis = 5000;
@@ -260,6 +274,12 @@ public class ClaudeAiProcessManager extends AiProcessManager {
      * purpose for Cancel. Production default sourced from {@link ClaudeTimeoutEnum#MAIL_INTERRUPT_HOLD_MILLIS}.
      */
     int mailInterruptSafetyValveMillis = (int) ClaudeTimeoutEnum.MAIL_INTERRUPT_HOLD_MILLIS.millis();
+
+    private record VersionKey(String executable, long lastModified) {
+
+    }
+
+    private static final Map<VersionKey, String> VERSION_CACHE = new HashMap<>();
 
     public ClaudeAiProcessManager(AiProcessEventListener listener) {
         super(listener);
@@ -334,6 +354,24 @@ public class ClaudeAiProcessManager extends AiProcessManager {
             running = false;
             listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.FAILED,
                                                       StatusMessageUtil.formatStartFailed("executable not found at " + executablePath)));
+            return;
+        }
+        try {
+            if (!supportsBlockingHooks(claudeCliVersion())) {
+                listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.FAILED,
+                                                          StatusMessageUtil.formatStartFailed("Update the Claude CLI to version 2.1.295 or newer.")));
+                return;
+            }
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.FAILED,
+                                                      StatusMessageUtil.formatStartFailed("Claude CLI version check interrupted.")));
+            return;
+        }
+        catch (IOException | RuntimeException e) {
+            listener.onAiProcessEvent(new StatusEvent(StatusEventTypeEnum.FAILED,
+                                                      StatusMessageUtil.formatStartFailed("Claude CLI version check failed: " + e.getMessage())));
             return;
         }
         if (currentSession == null) {
@@ -434,7 +472,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
     }
 
     /**
-     * Removes only this process's generated MCP configuration, retaining the per-session directory and its other
+     * Removes this process's generated MCP and hook configurations, retaining the per-session directory and its other
      * persisted state (history, memory and credentials).
      */
     private void deleteSessionMcpConfigFile() {
@@ -443,6 +481,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
         }
         try {
             Files.deleteIfExists(sessionConfigDir.resolve(MCP_CONFIG_FILE_NAME));
+            Files.deleteIfExists(sessionConfigDir.resolve(CLAUDE_SETTINGS_FILE_NAME));
         }
         catch (IOException e) {
             LOG.log(Level.FINE, "Could not remove the session MCP config file", e);
@@ -464,7 +503,80 @@ public class ClaudeAiProcessManager extends AiProcessManager {
         return names.toString();
     }
 
-    private List<String> buildLaunchCommand(String sid, boolean resume, List<File> projDirs, Path configDir) {
+    static boolean supportsBlockingHooks(String version) {
+        if (version == null) {
+            return false;
+        }
+        Matcher match = CLI_VERSION.matcher(version);
+        if (!match.find()) {
+            return false;
+        }
+        try {
+            int major = Integer.parseInt(match.group(1));
+            int minor = Integer.parseInt(match.group(2));
+            int patch = Integer.parseInt(match.group(3));
+            return major > 2 || (major == 2 && (minor > 1 || (minor == 1 && patch >= 295)));
+        }
+        catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    protected String permissionHookUrl() {
+        ClaudeAiSession session = claudeAiSession;
+        return session == null ? null : McpServerRegistry.hookUrl(session.getId());
+    }
+
+    protected String readClaudeCliVersion(String executable) throws IOException, InterruptedException {
+        return ClaudeExecutableLocator.testExecutable(executable);
+    }
+
+    protected String claudeCliVersion() throws IOException, InterruptedException {
+        String executable = executablePath;
+        if (executable == null || executable.isBlank()) {
+            throw new IOException("Claude executable path is missing");
+        }
+        VersionKey key = new VersionKey(executable, Files.getLastModifiedTime(Path.of(executable)).toMillis());
+        synchronized (VERSION_CACHE) {
+            String cached = VERSION_CACHE.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            IOException failure = null;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    String version = readClaudeCliVersion(executable);
+                    if (version == null || !CLI_VERSION.matcher(version).find()) {
+                        throw new IOException("Unreadable version output: " + version);
+                    }
+                    if (supportsBlockingHooks(version)) {
+                        VERSION_CACHE.put(key, version);
+                    }
+                    return version;
+                }
+                catch (IOException e) {
+                    failure = e;
+                }
+                catch (RuntimeException e) {
+                    failure = new IOException(e.getMessage(), e);
+                }
+            }
+            throw failure;
+        }
+    }
+
+    static void clearVersionCacheForTest() {
+        synchronized (VERSION_CACHE) {
+            VERSION_CACHE.clear();
+        }
+    }
+
+    List<String> buildLaunchCommand(String sid, boolean resume, List<File> projDirs, Path configDir) throws IOException {
+        return buildLaunchCommand(sid, resume, projDirs, configDir, permissionHookUrl());
+    }
+
+    private List<String> buildLaunchCommand(String sid, boolean resume, List<File> projDirs, Path configDir,
+                                            String hookUrl) throws IOException {
         List<String> args = new ArrayList<>();
         args.add("-p");
         args.add("--output-format");
@@ -493,7 +605,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
             args.add(configuredEffort);
         }
         args.add("--allowedTools");
-        args.add("Read,Edit,Write,Bash,Glob,Grep," + McpToolEnum.allMcpNames()
+        args.add("Read,Bash,Glob,Grep," + McpToolEnum.allMcpNames()
                 + externalAllowedTools(ExternalToolCatalog.wireNamesFor(claudeAiSession)));
         String sessionMcpUrl = sessionMcpEndpointUrl();
         if (sessionMcpUrl != null) {
@@ -510,20 +622,79 @@ public class ClaudeAiProcessManager extends AiProcessManager {
                 args.add(d.getPath());
             }
         }
+        if (hookUrl == null) {
+            throw new IOException("Claude cannot start without its permission hook");
+        }
+        JsonObject settings = new JsonObject();
         if (configDir != null) {
             Path memoryDir = configDir.resolve("memory");
             try {
                 Files.createDirectories(memoryDir);
-                JsonObject settings = new JsonObject();
                 settings.addProperty(ClaudeJsonKeyEnum.AUTO_MEMORY_DIRECTORY.key(), memoryDir.toString());
-                args.add("--settings");
-                args.add(GSON.toJson(settings));
             }
             catch (IOException e) {
                 LOG.log(Level.WARNING, "Could not create memory directory: {0}", e.getMessage());
             }
         }
+        JsonObject httpHook = new JsonObject();
+        httpHook.addProperty("type", "http");
+        httpHook.addProperty("url", hookUrl);
+        httpHook.addProperty("onFailure", "block");
+        httpHook.addProperty("timeout", (TimeoutEnum.USER_APPROVAL_WAIT_MILLIS.millis()
+                             + TimeoutEnum.MUTATION_LOCK_WAIT_MILLIS + 999) / 1000 + 30);
+        JsonArray innerHooks = new JsonArray();
+        innerHooks.add(httpHook);
+        JsonObject entry = new JsonObject();
+        entry.addProperty("matcher", "*");
+        entry.add("hooks", innerHooks);
+        JsonArray preToolUse = new JsonArray();
+        preToolUse.add(entry);
+        JsonObject hooks = new JsonObject();
+        hooks.add("PreToolUse", preToolUse);
+        settings.add("hooks", hooks);
+        args.add("--settings");
+        args.add(settingsArgument(settings, configDir));
         return ClaudeExecutableLocator.buildHostCommand(executablePath, args.toArray(String[]::new));
+    }
+
+    static String settingsArgument(JsonObject settings, Path configDir) {
+        if (configDir == null) {
+            LOG.warning("Claude settings are inline; Windows may refuse edits if command-line quoting corrupts them.");
+            return GSON.toJson(settings);
+        }
+        try {
+            return writeSettingsFile(settings, configDir);
+        }
+        catch (IOException | UnsupportedOperationException | SecurityException e) {
+            LOG.log(Level.WARNING, "Could not write the Claude settings file; passing it inline. Windows may refuse edits if command-line quoting corrupts it: {0}", e.getMessage());
+            return GSON.toJson(settings);
+        }
+    }
+
+    private static String writeSettingsFile(JsonObject settings, Path configDir) throws IOException {
+        Files.createDirectories(configDir);
+        Path temp = Files.createTempFile(configDir, ".claude-settings-", ".tmp");
+        try {
+            if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
+                Files.setPosixFilePermissions(temp, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+            }
+            else {
+                AclFileAttributeView acl = Files.getFileAttributeView(temp, AclFileAttributeView.class);
+                if (acl == null) {
+                    throw new IOException("Cannot secure Claude settings file permissions");
+                }
+                AclEntry owner = AclEntry.newBuilder().setType(AclEntryType.ALLOW)
+                        .setPrincipal(Files.getOwner(temp)).setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+                acl.setAcl(List.of(owner));
+            }
+            Files.writeString(temp, GSON.toJson(settings), StandardCharsets.UTF_8);
+            Path target = configDir.resolve(CLAUDE_SETTINGS_FILE_NAME).toAbsolutePath();
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return target.toString();
+        }
+        finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
     private AiProcessEventListener buildParserListener() {
@@ -608,15 +779,20 @@ public class ClaudeAiProcessManager extends AiProcessManager {
                 .filter(d -> d != null && d.isDirectory())
                 .map(File::getPath)
                 .toList());
+        String currentHookUrl = permissionHookUrl();
+        if (currentHookUrl == null) {
+            throw new IOException("Claude cannot start without its permission hook");
+        }
         if (persistentSession != null && persistentSession.isAlive()) {
-            if (launchedProjectDirs.containsAll(currentDirs) && Objects.equals(launchedModel, model) && Objects.equals(launchedEffort, configuredEffort)) {
+            if (Objects.equals(launchedHookUrl, currentHookUrl)
+                    && launchedProjectDirs.containsAll(currentDirs) && Objects.equals(launchedModel, model) && Objects.equals(launchedEffort, configuredEffort)) {
                 return persistentSession;
             }
             persistentSession.close();
             persistentSession = null;
         }
         boolean resume = !firstMessage;
-        List<String> cmd = buildLaunchCommand(sessionId, resume, projDirs, sessionConfigDir);
+        List<String> cmd = buildLaunchCommand(sessionId, resume, projDirs, sessionConfigDir, currentHookUrl);
         final ClaudeStreamJsonParser p = new ClaudeStreamJsonParser(buildParserListener());
         p.initCachedContextWindow(cachedContextWindow);
         if (claudeAiSession != null) {
@@ -666,6 +842,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
         launchedProjectDirs = currentDirs;
         launchedModel = model;
         launchedEffort = configuredEffort;
+        launchedHookUrl = currentHookUrl;
         launchCount++;
         launched.setDebugSink((direction, payload) -> debugLog(direction, "line", payload));
         debugLog(DebugDirectionEnum.EVENT, "start", "");
@@ -1100,6 +1277,7 @@ public class ClaudeAiProcessManager extends AiProcessManager {
         launchedProjectDirs = Set.of();
         launchedModel = null;
         launchedEffort = null;
+        launchedHookUrl = null;
         launchCount = 0;
     }
 

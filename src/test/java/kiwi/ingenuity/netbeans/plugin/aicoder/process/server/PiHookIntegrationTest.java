@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
@@ -33,7 +34,6 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,7 +57,7 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code handle}/{@code handleRequest} methods, since a real request/response round trip is the more direct proof of
  * "resolves end-to-end" the review asked for.
  */
-class PiHookIntegrationTest {
+class PiHookIntegrationTest extends IsolatedFoldersTest {
 
     private String sessionId;
     private McpHookServer server;
@@ -138,7 +138,7 @@ class PiHookIntegrationTest {
     }
 
     @Test
-    void unregisteredSessionId_defersRatherThanReachingPermissionEvent(@TempDir Path projectDir) throws Exception {
+    void unregisteredSessionIdReturnsNoDecisionForWrite(@TempDir Path projectDir) throws Exception {
         // Negative control: sessionId was generated in setUp() but NEVER registered anywhere (no SessionRegistry
         // entry, no registerSession() hook lock) — proving the two positive tests above succeed BECAUSE of that
         // registration, not because of some pre-existing bypass.
@@ -147,21 +147,23 @@ class PiHookIntegrationTest {
 
         JsonObject response = postHook(writeHookBody(sessionId, target.toString(), "changed"));
 
-        JsonObject output = response.getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
-        assertEquals("defer", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+        assertEquals(new JsonObject(), response, "unknown writes must leave the CLI's own policy in control");
         assertEquals("original", Files.readString(target));
     }
 
     @Test
-    void unregisteredSessionId_newlyMatchedToolAllowsRatherThanDeferring() throws Exception {
-        JsonObject response = postHook(toolHookBody(sessionId, "Read"));
-
-        JsonObject output = response.getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
-        assertEquals("allow", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+    void unregisteredSessionReturnsNoDecisionForEveryTool() throws Exception {
+        for (String tool : List.of("Read", "Bash", "Edit", "Write", "NotebookEdit",
+                                   qualifiedMcpToolName(McpToolEnum.GET_FILE_CONTENT), "mcp__other__Run")) {
+            assertEquals(new JsonObject(), postHook(toolHookBody(sessionId, tool)), tool);
+        }
+        JsonObject missingSession = toolHookBody(sessionId, "Write");
+        missingSession.remove(ClaudeHookKeyEnum.SESSION_ID.key());
+        assertEquals(new JsonObject(), postHook(missingSession));
     }
 
     @Test
-    void qualifiedPluginMcpTool_fastPathsBeforeSessionLookup() throws Exception {
+    void qualifiedPluginMcpToolIsAllowedForKnownSession() throws Exception {
         RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
         FakeSession knownSession = new FakeSession(sessionId, listener);
         knownSession.getSettings().setMcpSteering(true);
@@ -184,8 +186,7 @@ class PiHookIntegrationTest {
         String wrongSessionId = UUID.randomUUID().toString();
         JsonObject response = postHook(toolHookBody(wrongSessionId, "Read"));
 
-        JsonObject output = response.getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
-        assertEquals("allow", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString(),
+        assertEquals(new JsonObject(), response,
                      "a wrong session ID must not inherit the registered session's steering policy");
         assertTrue(listener.events.isEmpty());
     }
@@ -218,6 +219,82 @@ class PiHookIntegrationTest {
         finally {
             SessionRegistry.unregister(offSessionId);
         }
+    }
+
+    @Test
+    void notebookEditIsDeniedRegardlessOfSteering() throws Exception {
+        RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
+        FakeSession known = new FakeSession(sessionId, listener, AiTypeEnum.CLAUDE);
+        SessionRegistry.register(known);
+        server.registerSession(sessionId, AiTypeEnum.CLAUDE, List.of(), true);
+        assertEquals(0, postHook(toolHookBody(sessionId, "NotebookEdit")).size());
+        for (boolean steering : new boolean[]{false, true}) {
+            known.getSettings().setMcpSteering(steering);
+            JsonObject output = postClaudeHook(toolHookBody(sessionId, "NotebookEdit"))
+                    .getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
+            assertEquals("deny", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+            String reason = output.get(ClaudeHookKeyEnum.PERMISSION_DECISION_REASON.key()).getAsString();
+            assertTrue(reason.contains("Edit/Write"), reason);
+            assertTrue(reason.contains("diff panel"), reason);
+        }
+        assertTrue(listener.events.isEmpty());
+    }
+
+    @Test
+    void unsteeredToolsRemainAllowedForKnownSession() throws Exception {
+        RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
+        FakeSession known = new FakeSession(sessionId, listener, AiTypeEnum.CLAUDE);
+        known.getSettings().setMcpSteering(false);
+        SessionRegistry.register(known);
+        server.registerSession(sessionId, AiTypeEnum.CLAUDE, List.of(), true);
+        for (String tool : List.of("WebFetch", "WebSearch", "Agent", "Task", "TodoWrite", "Skill", "mcp__other__Run")) {
+            JsonObject output = postClaudeHook(toolHookBody(sessionId, tool))
+                    .getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
+            assertEquals("allow", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString(), tool);
+        }
+        assertTrue(listener.events.isEmpty());
+    }
+
+    @Test
+    void knownWritesAreDeniedWhenReviewCannotRun(@TempDir Path projectDir) throws Exception {
+        Path target = Files.writeString(projectDir.resolve("Foo.txt"), "original");
+        SessionRegistry.register(new FakeSession(sessionId, null, AiTypeEnum.CLAUDE));
+        server.registerSession(sessionId, AiTypeEnum.CLAUDE, List.of(projectDir.toFile()), true);
+        for (String tool : List.of("Edit", "Write")) {
+            JsonObject output = postClaudeHook(steeredNativeToolHookBody(sessionId, tool, target))
+                    .getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
+            assertEquals("deny", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+        }
+        RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
+        SessionRegistry.register(new FakeSession(sessionId, listener, AiTypeEnum.CLAUDE));
+        var field = McpHookServer.class.getDeclaredField("hookLocks");
+        field.setAccessible(true);
+        ((Map<?, ?>) field.get(server)).remove(sessionId);
+        for (String tool : List.of("Edit", "Write")) {
+            JsonObject output = postClaudeHook(steeredNativeToolHookBody(sessionId, tool, target))
+                    .getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
+            assertEquals("deny", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+        }
+        assertTrue(listener.events.isEmpty());
+        assertEquals("original", Files.readString(target));
+    }
+
+    @Test
+    void acceptedClaudeEditAndWriteAreAppliedThroughReview(@TempDir Path projectDir) throws Exception {
+        Path target = projectDir.resolve("Foo.txt");
+        RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
+        SessionRegistry.register(new FakeSession(sessionId, listener, AiTypeEnum.CLAUDE));
+        server.registerSession(sessionId, AiTypeEnum.CLAUDE, List.of(projectDir.toFile()), true);
+        for (String tool : List.of("Edit", "Write")) {
+            Files.writeString(target, "original");
+            JsonObject output = postClaudeHook(steeredNativeToolHookBody(sessionId, tool, target))
+                    .getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
+            assertEquals("deny", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+            assertTrue(output.get(ClaudeHookKeyEnum.PERMISSION_DECISION_REASON.key()).getAsString()
+                    .startsWith(McpHookServerUtil.APPLIED_BY_PLUGIN_PREFIX));
+            assertEquals("changed", Files.readString(target));
+        }
+        assertEquals(2, listener.events.size());
     }
 
     @Test
@@ -370,7 +447,7 @@ class PiHookIntegrationTest {
     }
 
     @Test
-    void claudeNativeWriteAndEditReachReviewButNotebookEditRemainsSteered(@TempDir Path projectDir) throws Exception {
+    void claudeNativeWriteAndEditReachReviewButNotebookEditIsDenied(@TempDir Path projectDir) throws Exception {
         Path target = projectDir.resolve("Foo.txt");
         Files.writeString(target, "original");
         RecordingListener listener = new RecordingListener(PermissionDecision.denied("review denied"));
@@ -378,9 +455,9 @@ class PiHookIntegrationTest {
         server.registerSession(sessionId, AiTypeEnum.CLAUDE, List.of(projectDir.toFile()), true);
         SessionRegistry.get(sessionId).getSettings().setMcpSteering(true);
 
-        JsonObject writeResponse = postHook(writeHookBody(sessionId, target.toString(), "changed"));
-        JsonObject editResponse = postHook(steeredNativeToolHookBody(sessionId, "Edit", target));
-        JsonObject notebookResponse = postHook(toolHookBody(sessionId, "NotebookEdit"));
+        JsonObject writeResponse = postClaudeHook(writeHookBody(sessionId, target.toString(), "changed"));
+        JsonObject editResponse = postClaudeHook(steeredNativeToolHookBody(sessionId, "Edit", target));
+        JsonObject notebookResponse = postClaudeHook(toolHookBody(sessionId, "NotebookEdit"));
 
         assertEquals("deny", writeResponse.getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key())
                      .get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
@@ -552,12 +629,12 @@ class PiHookIntegrationTest {
     }
 
     @Test
-    void hookLockSurvivesAServerSwap_stillReachesPermissionEventInsteadOfDeferringForever(@TempDir Path projectDir) throws Exception {
+    void hookLockSurvivesAServerSwapAndStillReachesPermissionEvent(@TempDir Path projectDir) throws Exception {
         // McpServerRegistry#reconcile replaces an unresponsive/dead McpHookServer
         // with a fresh instance whose hookLocks/activeSessions start empty — fileScope survives (it's the one shared
         // registry, see scopeRegistrySurvivesServerReplacement in McpServerRegistryTest), but until McpHookServer's
         // new rehydrateSession() re-populates them, the next gated Edit/Write for a session that survived the swap
-        // finds hookLocks.get(sessionId) == null and is answered "defer" forever.
+        // finds hookLocks.get(sessionId) == null and receives an explicit denial.
         Path target = projectDir.resolve("Foo.txt");
         Files.writeString(target, "original");
         RecordingListener listener = new RecordingListener(PermissionDecision.allowed());
@@ -580,10 +657,12 @@ class PiHookIntegrationTest {
         JsonObject response = postHook(writeHookBody(sessionId, target.toString(), "changed"));
 
         assertEquals(1, listener.events.size(),
-                     "a session registered before the swap must still reach PermissionEvent, not defer forever");
+                     "a session registered before the swap must still reach PermissionEvent");
         JsonObject output = response.getAsJsonObject(ClaudeHookKeyEnum.HOOK_SPECIFIC_OUTPUT.key());
-        assertNotEquals("defer", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString(),
-                        "the rehydrated hook lock must let this request reach a real allow/deny decision");
+        assertEquals("deny", output.get(ClaudeHookKeyEnum.PERMISSION_DECISION.key()).getAsString());
+        assertTrue(output.get(ClaudeHookKeyEnum.PERMISSION_DECISION_REASON.key()).getAsString()
+                .startsWith(McpHookServerUtil.APPLIED_BY_PLUGIN_PREFIX),
+                   "the rehydrated hook lock must let the IDE apply the accepted write");
         assertEquals("changed", Files.readString(target), "an allowed write must actually land on disk");
     }
 
@@ -606,8 +685,16 @@ class PiHookIntegrationTest {
     }
 
     private JsonObject postHook(JsonObject body) throws Exception {
+        return postHook(body, "/");
+    }
+
+    private JsonObject postClaudeHook(JsonObject body) throws Exception {
+        return postHook(body, "/claude-hook/" + sessionId);
+    }
+
+    private JsonObject postHook(JsonObject body, String path) throws Exception {
         HttpClient client = HttpClient.newHttpClient();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(server.getBaseUrl() + "/"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(server.getBaseUrl() + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();

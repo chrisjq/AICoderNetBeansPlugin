@@ -2,11 +2,14 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudePluginSettings;
 
 public final class ClaudeExecutableLocator {
@@ -150,26 +153,38 @@ public final class ClaudeExecutableLocator {
         Process p = new ProcessBuilder(cmd)
                 .redirectErrorStream(true)
                 .start();
-        // Drain stdout BEFORE waitFor so a process that fills the pipe buffer can't
-        // deadlock; readNBytes returns at EOF (when the process exits and closes
-        // stdout). --version output is tiny. try-with-resources closes the stream.
-        String output;
-        try (java.io.InputStream is = p.getInputStream()) {
-            // Explicit UTF-8, not the platform default. JDK 17 decodes with the host default
-            // charset (a legacy codepage on Windows); JDK 18+ uses UTF-8 by specification. This
-            // plugin is compiled for 17 but NetBeans 22 runs on 17 through 21, so leaving it
-            // implicit means the same probe output decodes differently depending on the JVM.
-            output = new String(is.readNBytes(64 * 1024), StandardCharsets.UTF_8).strip();
+        AtomicReference<String> output = new AtomicReference<>();
+        AtomicReference<IOException> failure = new AtomicReference<>();
+        Thread reader = new Thread(() -> {
+            try (InputStream stream = p.getInputStream()) {
+                byte[] prefix = stream.readNBytes(64 * 1024);
+                stream.transferTo(OutputStream.nullOutputStream());
+                output.set(new String(prefix, StandardCharsets.UTF_8).strip());
+            }
+            catch (IOException e) {
+                failure.set(e);
+            }
+        }, "claude-version-output");
+        reader.setDaemon(true);
+        reader.start();
+        try {
+            if (!p.waitFor(ClaudeTimeoutEnum.CLAUDE_EXECUTABLE_TEST_MILLIS.millis(), TimeUnit.MILLISECONDS)) {
+                throw new IOException("Timed out waiting for: " + path + " --version");
+            }
+            reader.join(1000);
+            if (reader.isAlive() || failure.get() != null) {
+                throw new IOException("Could not read the Claude CLI version", failure.get());
+            }
+            if (p.exitValue() != 0) {
+                throw new IOException("Exit code " + p.exitValue() + ": " + output.get());
+            }
+            return output.get();
         }
-        boolean finished = p.waitFor(ClaudeTimeoutEnum.CLAUDE_EXECUTABLE_TEST_MILLIS.millis(), TimeUnit.MILLISECONDS);
-        if (!finished) {
-            p.destroyForcibly();
-            throw new IOException("Timed out waiting for: " + path + " --version");
+        finally {
+            if (p.isAlive()) {
+                p.destroyForcibly();
+            }
         }
-        if (p.exitValue() != 0) {
-            throw new IOException("Exit code " + p.exitValue() + ": " + output);
-        }
-        return output;
     }
 
     private ClaudeExecutableLocator() {

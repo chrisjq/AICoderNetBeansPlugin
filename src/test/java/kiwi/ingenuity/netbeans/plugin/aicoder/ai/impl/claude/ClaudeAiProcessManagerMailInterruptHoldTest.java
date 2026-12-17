@@ -2,7 +2,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -19,27 +19,32 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * A Mail interrupt must never abort a tool call this plugin is itself servicing over the MCP HTTP endpoint —
- * the CLI treats {@code control_request(interrupt)} as "the user doesn't want to proceed" and cancels
- * whatever it's waiting on. These tests drive {@link ClaudeAiProcessManager} exactly like
- * {@link ClaudeAiProcessManagerStateTest} does: a real {@code /bin/cat} subprocess stands in for the CLI, and
- * synthetic stream-json lines are fed to it via {@link ClaudePersistentSession#sendRawLine}, which cat echoes
- * straight back out as if the CLI had sent it — the same line-consumer path (including
- * {@code trackToolCallLifecycle}) that real CLI output would take. No real CLI is launched.
+ * A Mail interrupt must never abort a tool call this plugin is itself servicing over the MCP HTTP endpoint — the CLI
+ * treats {@code control_request(interrupt)} as "the user doesn't want to proceed" and cancels whatever it's waiting on.
+ * These tests drive {@link ClaudeAiProcessManager} exactly like {@link ClaudeAiProcessManagerStateTest} does: a real
+ * {@code /bin/cat} subprocess stands in for the CLI, and synthetic stream-json lines are fed to it via
+ * {@link ClaudePersistentSession#sendRawLine}, which cat echoes straight back out as if the CLI had sent it — the same
+ * line-consumer path (including {@code trackToolCallLifecycle}) that real CLI output would take. No real CLI is
+ * launched.
  */
 class ClaudeAiProcessManagerMailInterruptHoldTest {
 
     private static final String TOOL_USE_LINE
-                                = "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":"
-                                  + "[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{}}]}}";
+            = "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":"
+            + "[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{}}]}}";
     private static final String TOOL_RESULT_LINE
-                                = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":"
-                                  + "[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\"}]}}";
+            = "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":"
+            + "[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"ok\"}]}}";
     private static final String RESULT_LINE = "{\"type\":\"result\",\"subtype\":\"success\"}";
 
     private TestableClaudeAiProcessManager manager;
+
+    @TempDir
+    Path tempDir;
+
     private File workDir;
 
     private static void awaitTrue(BooleanSupplier cond, String desc) throws InterruptedException {
@@ -55,7 +60,7 @@ class ClaudeAiProcessManagerMailInterruptHoldTest {
     @BeforeEach
     void setup() throws IOException {
         manager = new TestableClaudeAiProcessManager(new RecordingEventListener());
-        workDir = Files.createTempDirectory("claude-mail-hold-test").toFile();
+        workDir = tempDir.toFile();
         manager.setupForTest();
     }
 
@@ -68,9 +73,9 @@ class ClaudeAiProcessManagerMailInterruptHoldTest {
     @Test
     void countToolUseStartsCountsEachBlockInAnAssistantMessage() {
         String twoToolUses = "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":"
-                             + "[{\"type\":\"tool_use\",\"id\":\"a\",\"name\":\"Read\",\"input\":{}},"
-                             + "{\"type\":\"text\",\"text\":\"thinking\"},"
-                             + "{\"type\":\"tool_use\",\"id\":\"b\",\"name\":\"Read\",\"input\":{}}]}}";
+                + "[{\"type\":\"tool_use\",\"id\":\"a\",\"name\":\"Read\",\"input\":{}},"
+                + "{\"type\":\"text\",\"text\":\"thinking\"},"
+                + "{\"type\":\"tool_use\",\"id\":\"b\",\"name\":\"Read\",\"input\":{}}]}}";
         assertEquals(2, ClaudeAiProcessManager.countToolUseStarts(twoToolUses));
         assertEquals(0, ClaudeAiProcessManager.countToolUseStarts(TOOL_RESULT_LINE), "wrong event type");
         assertEquals(0, ClaudeAiProcessManager.countToolUseStarts("not json"), "malformed line must not throw");
@@ -192,6 +197,16 @@ class ClaudeAiProcessManagerMailInterruptHoldTest {
             sessionId = UUID.randomUUID().toString();
             model = "test-model";
             executablePath = "/bin/cat";
+        }
+
+        @Override
+        protected String readClaudeCliVersion(String executable) {
+            return "2.1.346 (Claude Code)";
+        }
+
+        @Override
+        protected String permissionHookUrl() {
+            return "http://127.0.0.1:9/hook";
         }
 
         @Override

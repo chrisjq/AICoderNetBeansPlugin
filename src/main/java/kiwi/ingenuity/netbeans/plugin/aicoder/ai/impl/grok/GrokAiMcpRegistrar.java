@@ -5,9 +5,11 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.prefs.Preferences;
 import kiwi.ingenuity.netbeans.plugin.aicoder.StringConst;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.AiMcpRegistrar;
+import org.openide.util.NbPreferences;
 
 /**
  * MCP registrar for Grok. Like OpenCode, Grok receives its MCP server inline in the {@code session/new}/
@@ -38,13 +40,25 @@ public final class GrokAiMcpRegistrar extends AiMcpRegistrar {
 
     @Override
     public void removeMcpEndpoint() {
-        removeLegacyGlobalEndpoint();
+        if (executablePath == null || executablePath.isBlank()) {
+            return;
+        }
+        synchronized (GrokAiMcpRegistrar.class) {
+            Preferences prefs = NbPreferences.forModule(GrokAiMcpRegistrar.class);
+            if (!prefs.getBoolean("legacyGrokMcpRemoved", false)) {
+                // The flag is raised only when the cleanup command ran and finished. It is retried
+                // when the command could not run or did not finish.
+                if (removeLegacyGlobalEndpoint()) {
+                    prefs.putBoolean("legacyGrokMcpRemoved", true);
+                }
+            }
+        }
     }
 
-    private void removeLegacyGlobalEndpoint() {
+    private boolean removeLegacyGlobalEndpoint() {
         if (executablePath == null || executablePath.isBlank()) {
             LOG.fine("Grok executable unavailable; skipping legacy global MCP cleanup");
-            return;
+            return false;
         }
         try {
             List<String> command = GrokExecutableLocator.buildHostCommand(executablePath,
@@ -56,17 +70,20 @@ public final class GrokAiMcpRegistrar extends AiMcpRegistrar {
             if (!process.waitFor(GrokTimeoutEnum.GROK_CLI_CONFIG_REMOVE_MILLIS.millis(), TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 LOG.fine("Timed out removing the legacy global Grok MCP entry");
+                return false;
             }
-            else if (process.exitValue() != 0) {
-                LOG.fine("Grok reported no removable legacy global MCP entry");
-            }
+            // A process that runs to completion is treated as successful, regardless of its exit code.
+            // Only timeouts, exceptions, or interrupts indicate failure.
+            return true;
         }
         catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             LOG.log(Level.FINE, "Interrupted removing the legacy global Grok MCP entry", ex);
+            return false;
         }
         catch (IOException | RuntimeException ex) {
             LOG.log(Level.FINE, "Unable to remove the legacy global Grok MCP entry", ex);
+            return false;
         }
     }
 

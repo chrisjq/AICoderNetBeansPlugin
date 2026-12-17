@@ -11,6 +11,11 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.BackendExecutors;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.debuglog.BackendDebugLogWriter;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.idlewatch.IdleWatcherRegistry;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ClaudeAiMcpRegistrar;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ClaudeExecutableLocator;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ClaudeLegacyHookCleanup;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.GrokAiMcpRegistrar;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.GrokExecutableLocator;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.extension.PiExtensionFiles;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.mail.AiSessionInboxBroker;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.AiTopComponent;
@@ -24,6 +29,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ui.SessionPickerOperations;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.TemplatePanel;
 import org.openide.modules.ModuleInstall;
 import org.openide.util.NbBundle;
+import org.openide.util.NbPreferences;
+import org.openide.util.RequestProcessor;
 import org.openide.windows.TopComponent;
 
 public class Installer extends ModuleInstall {
@@ -103,6 +110,15 @@ public class Installer extends ModuleInstall {
     public void restored() {
         LOG.log(Level.INFO, StringConst.PLUGIN_NAME + " plugin v{0} activated. Use Tools > AI Coder to open the panel.", VERSION);
         BuildQueue.getInstance().setCompletionListener(new SessionBuildNotifier());
+        RequestProcessor.getDefault().post(() -> {
+            ClaudeLegacyHookCleanup.runOnce();
+            if (!NbPreferences.forModule(ClaudeAiMcpRegistrar.class).getBoolean("legacyClaudeMcpRemoved", false)) {
+                new ClaudeAiMcpRegistrar(null, ClaudeExecutableLocator.locate()).removeMcpEndpoint();
+            }
+            if (!NbPreferences.forModule(GrokAiMcpRegistrar.class).getBoolean("legacyGrokMcpRemoved", false)) {
+                new GrokAiMcpRegistrar(null, GrokExecutableLocator.locate()).removeMcpEndpoint();
+            }
+        });
         try {
             ExternalToolRegistry.getDefault().start();
         }
@@ -121,6 +137,7 @@ public class Installer extends ModuleInstall {
 
     @Override
     public void uninstalled() {
+        ClaudeLegacyHookCleanup.onUninstall();
         shutdownPluginState();
     }
 

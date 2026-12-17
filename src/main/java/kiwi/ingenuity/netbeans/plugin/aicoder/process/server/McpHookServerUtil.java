@@ -536,12 +536,12 @@ public final class McpHookServerUtil {
      */
     public static final String APPLIED_BY_PLUGIN_PREFIX = "Applied by NetBeans plugin";
 
-    public static String hookAllow() {
-        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}";
+    public static String hookNoDecision() {
+        return "{}";
     }
 
-    public static String hookDefer() {
-        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"defer\"}}";
+    public static String hookAllow() {
+        return "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}";
     }
 
     public static String hookDeny(String reason) {

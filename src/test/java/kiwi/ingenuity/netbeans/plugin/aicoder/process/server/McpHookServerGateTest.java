@@ -29,9 +29,9 @@ class McpHookServerGateTest {
     }
 
     @Test
-    void claudeSteeringSetExcludesReviewGatedWritesButKeepsNotebookEdit() {
+    void claudeSteeringSetExcludesWritesHandledBySeparateGates() {
         assertFalse(McpHookServer.isSteeredClaudeNativeTool("Edit"));
         assertFalse(McpHookServer.isSteeredClaudeNativeTool("Write"));
-        assertTrue(McpHookServer.isSteeredClaudeNativeTool("NotebookEdit"));
+        assertFalse(McpHookServer.isSteeredClaudeNativeTool("NotebookEdit"));
     }
 }

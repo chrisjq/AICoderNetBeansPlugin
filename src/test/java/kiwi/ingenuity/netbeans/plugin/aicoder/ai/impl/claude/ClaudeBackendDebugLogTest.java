@@ -103,6 +103,16 @@ class ClaudeBackendDebugLogTest {
             executablePath = "/bin/cat";
         }
 
+        @Override
+        protected String readClaudeCliVersion(String executable) {
+            return "2.1.346 (Claude Code)";
+        }
+
+        @Override
+        protected String permissionHookUrl() {
+            return "http://127.0.0.1:9/hook";
+        }
+
         void registerSecretForTest(String value) {
             registerDebugSecret(value);
         }

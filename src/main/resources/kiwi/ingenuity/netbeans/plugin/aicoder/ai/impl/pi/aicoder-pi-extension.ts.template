@@ -488,43 +488,35 @@ async function reviewGatedCall(call, ctx) {
         tool_input: toolInput
     };
 
-    const maxAttempts = 5;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        let resp;
-        try {
-            resp = await postJsonNoFetch(AICODER_CONFIG.hookUrl, hookBody, {}, TOOL_CALL_TIMEOUT_MS,
-                ctx && ctx.signal);
-        }
-        catch (e) {
-            return { block: true, reason: "Could not reach the IDE review panel: " + e.message };
-        }
-        const output = resp.body && resp.body.hookSpecificOutput;
-        const decision = output && output.permissionDecision;
-        if (decision === "allow") {
-            return undefined;
-        }
-        if (decision === "deny") {
-            let reason = output.permissionDecisionReason || "Change rejected.";
-            // Keep this literal in sync with the Java side's McpHookServerUtil.APPLIED_BY_PLUGIN_PREFIX — nothing
-            // cross-checks the two languages, so if that constant's text ever changes alone, an accepted write stops
-            // being rewritten to the SUCCESS marker below and pi will think its own blocked write actually failed
-            // and may re-apply it.
-            if (reason.startsWith("Applied by NetBeans plugin")) {
-                reason = "SUCCESS — the user accepted this change and the IDE applied it. It is NOT an error; "
-                    + "do not retry. " + reason;
-            }
-            return { block: true, reason };
-        }
-        if (decision === "defer") {
-            if (attempt < maxAttempts) {
-                await new Promise((r) => setTimeout(r, 500 * attempt));
-                continue;
-            }
-            return { block: true, reason: "The IDE was not ready to review this change — retry it." };
-        }
-        return { block: true, reason: "Could not reach the IDE review panel: unexpected response" };
+    let resp;
+    try {
+        resp = await postJsonNoFetch(AICODER_CONFIG.hookUrl, hookBody, {}, TOOL_CALL_TIMEOUT_MS,
+            ctx && ctx.signal);
     }
-    return { block: true, reason: "The IDE was not ready to review this change — retry it." };
+    catch (e) {
+        return { block: true, reason: "Could not reach the IDE review panel: " + e.message };
+    }
+    const output = resp.body && resp.body.hookSpecificOutput;
+    const decision = output && output.permissionDecision;
+    if (decision === "allow") {
+        return undefined;
+    }
+    if (decision === "deny") {
+        let reason = output.permissionDecisionReason || "Change rejected.";
+        // Keep this literal in sync with the Java side's McpHookServerUtil.APPLIED_BY_PLUGIN_PREFIX — nothing
+        // cross-checks the two languages, so if that constant's text ever changes alone, an accepted write stops
+        // being rewritten to the SUCCESS marker below and pi will think its own blocked write actually failed
+        // and may re-apply it.
+        if (reason.startsWith("Applied by NetBeans plugin")) {
+            reason = "SUCCESS — the user accepted this change and the IDE applied it. It is NOT an error; "
+                + "do not retry. " + reason;
+        }
+        return { block: true, reason };
+    }
+    if (resp.body && typeof resp.body === "object" && Object.keys(resp.body).length === 0) {
+        return { block: true, reason: "The IDE has not registered this session yet; try again." };
+    }
+    return { block: true, reason: "Could not reach the IDE review panel: unexpected response" };
 }
 
 // ---- Extension entry point -------------------------------------------------------------------

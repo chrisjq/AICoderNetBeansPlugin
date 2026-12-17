@@ -2,7 +2,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Pins the {@code --effort} spawn flag in {@code buildLaunchCommand} (reached through the private
@@ -29,6 +30,10 @@ import org.junit.jupiter.api.Test;
 class ClaudeAiProcessManagerEffortTest {
 
     private CapturingClaudeAiProcessManager manager;
+
+    @TempDir
+    Path tempDir;
+
     private File workDir;
 
     private static void awaitTrue(BooleanSupplier cond, String desc) throws InterruptedException {
@@ -46,7 +51,7 @@ class ClaudeAiProcessManagerEffortTest {
         manager = new CapturingClaudeAiProcessManager(event -> {
         });
         manager.setupForTest();
-        workDir = Files.createTempDirectory("claude-effort-test").toFile();
+        workDir = tempDir.toFile();
     }
 
     @AfterEach
@@ -156,6 +161,16 @@ class ClaudeAiProcessManagerEffortTest {
             sessionId = UUID.randomUUID().toString();
             model = "test-model";
             executablePath = "/bin/cat";
+        }
+
+        @Override
+        protected String readClaudeCliVersion(String executable) {
+            return "2.1.346 (Claude Code)";
+        }
+
+        @Override
+        protected String permissionHookUrl() {
+            return "http://127.0.0.1:9/hook";
         }
 
         @Override

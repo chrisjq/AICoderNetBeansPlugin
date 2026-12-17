@@ -81,10 +81,10 @@ public class McpHookServer {
     // other backends. Steer only this confirmed native set: allowing unfamiliar names
     // keeps harness infrastructure and third-party MCP servers working without inventing
     // a new policy for them. Edit/Write are intentionally absent: nativeWrite handles
-    // them and always routes them to the existing diff review gate; NotebookEdit remains
-    // here because it is not handled by that gate.
+    // them and always routes them to the existing diff review gate. NotebookEdit and MultiEdit are refused
+    // separately because it writes files without a diff review.
     private static final Set<String> STEERED_CLAUDE_NATIVE_TOOLS = Set.of(
-            "Read", "NotebookEdit", "Bash", "Grep", "Glob", "WebFetch");
+            "Read", "Bash", "Grep", "Glob", "WebFetch");
 
     // ---- HTTP connection management (com.sun.net.httpserver) ----
     // These map to the JDK server's built-in HTTP/1.1 keep-alive and idle-
@@ -343,8 +343,8 @@ public class McpHookServer {
      * shared {@link SessionFileScopeRegistry} instance, see the {@link #McpHookServer(int,
      * SessionFileScopeRegistry)} javadoc — but {@code hookLocks}/{@code activeSessions} are per-instance fields that
      * start empty on the fresh server. Without this, the next gated Edit/Write for a session that survived the swap
-     * finds no hook lock and is answered "defer" forever: the session becomes permanently edit-incapable until it is
-     * reopened or an unrelated open-projects change happens to re-drive {@link #updateSessionScope}.
+     * finds no hook lock and receives an explicit denial: the session cannot edit until it is reopened or an unrelated
+     * open-projects change happens to re-drive {@link #updateSessionScope}.
      * <p>
      * Deliberately does NOT call {@link #registerSession}/{@link #updateSessionScope}: those also write to
      * {@code fileScope}, which is already correct here and must not be touched — {@link McpServerRegistry}'s
@@ -579,11 +579,36 @@ public class McpHookServer {
             return;
         }
 
-        String sessionId = McpHookServerUtil.str(req, ClaudeHookKeyEnum.SESSION_ID.key());
+        String requestPath = ex.getRequestURI().getPath();
+        boolean claudeRoute = requestPath != null && requestPath.startsWith("/claude-hook/");
+        String sessionId = claudeRoute ? requestPath.substring("/claude-hook/".length())
+                           : McpHookServerUtil.str(req, ClaudeHookKeyEnum.SESSION_ID.key());
         String toolName = McpHookServerUtil.str(req, ClaudeHookKeyEnum.TOOL_NAME.key());
         JsonObject input = McpHookServerUtil.obj(req, ClaudeHookKeyEnum.TOOL_INPUT.key());
 
-        if (isPluginToolName(toolName, SessionRegistry.get(sessionId))) {
+        AbstractAiSession session = SessionRegistry.get(sessionId);
+        if (claudeRoute && (session == null || session.getType() != AiTypeEnum.CLAUDE
+                || !activeSessions.contains(sessionId))) {
+            boolean fileWrite = "Edit".equals(toolName) || "Write".equals(toolName)
+                    || "NotebookEdit".equals(toolName) || "MultiEdit".equals(toolName);
+            McpHookServerUtil.sendJson(ex, 200, fileWrite
+                                                ? McpHookServerUtil.hookDeny("The Claude session is no longer available; the file change was blocked.")
+                                                : McpHookServerUtil.hookNoDecision());
+            return;
+        }
+        if (session == null) {
+            // This hook must not grant or defer tools belonging to a CLI that the IDE does not own.
+            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookNoDecision());
+            return;
+        }
+
+        if ("/".equals(requestPath) && session.getType() == AiTypeEnum.CLAUDE) {
+            LOG.fine("legacy root hook ignored");
+            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookNoDecision());
+            return;
+        }
+
+        if (isPluginToolName(toolName, session)) {
             // The catch-all matcher also sees calls to our MCP server. Those calls already
             // enforce their own session and tool policy, so avoid a redundant hook round trip.
 
@@ -592,23 +617,9 @@ public class McpHookServer {
         }
         boolean nativeWrite = "Edit".equals(toolName) || "Write".equals(toolName);
 
-        // The hook body session_id is the AI Code session UUID. AiSession
-        // registers it as an alias in SessionRegistry on the first stream event, so
-        // the direct lookup below succeeds in the normal case.
-        AbstractAiSession session = SessionRegistry.get(sessionId);
-        if (session == null) {
-            // Do not fall back to another active session — that would route edits to
-            // the wrong session context in a multi-session environment. Defer writes so
-            // they cannot be injected into a different session; newly matched tools have
-            // never been gated, so this server has no opinion on them.
-            LOG.log(Level.WARNING, "Hook: session_id {0} not in registry, {1}",
-                    new Object[]{sessionId, nativeWrite ? "deferring write" : "allowing tool"});
-            if (!nativeWrite) {
-                McpHookServerUtil.logToolUse(null, toolName, input);
-            }
-            McpHookServerUtil.sendJson(ex, 200, nativeWrite
-                                                ? McpHookServerUtil.hookDefer()
-                                                : McpHookServerUtil.hookAllow());
+        if ("NotebookEdit".equals(toolName) || "MultiEdit".equals(toolName)) {
+            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookDeny(
+                                       toolName + " writes files without the IDE diff panel. Use Edit/Write so the user can review the change."));
             return;
         }
 
@@ -704,16 +715,15 @@ public class McpHookServer {
 
         var procListener = session.getAiProcessEventListener();
         if (procListener == null) {
-            McpHookServerUtil.logToolUse(session.getSessionName(), toolName, input);
-            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookAllow());
+            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookDeny(
+                                       "The IDE diff review is unavailable for this session. Retry after reopening the session."));
             return;
         }
 
         ReentrantLock sessionHookLock = hookLocks.get(sessionId);
         if (sessionHookLock == null) {
-            McpHookServerUtil.sendJson(ex, 200, nativeWrite
-                                                ? McpHookServerUtil.hookDefer()
-                                                : McpHookServerUtil.hookAllow());
+            McpHookServerUtil.sendJson(ex, 200, McpHookServerUtil.hookDeny(
+                                       "The IDE review state is unavailable for this session. Retry after reopening the session."));
             return;
         }
 
@@ -824,8 +834,6 @@ public class McpHookServer {
                 McpSteeringPolicy.Category.PATH;
             case "WebFetch" ->
                 McpSteeringPolicy.Category.URL;
-            case "NotebookEdit" ->
-                McpSteeringPolicy.Category.WRITE;
             case "Bash" ->
                 McpSteeringPolicy.Category.SHELL;
             default ->

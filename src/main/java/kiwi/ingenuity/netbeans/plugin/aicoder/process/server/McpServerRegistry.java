@@ -196,6 +196,25 @@ public final class McpServerRegistry {
     }
 
     /**
+     * Returns the hook endpoint for the running server, or null when unavailable.
+     */
+    public static String hookUrl() {
+        McpHookServer server = sharedServer;
+        return server == null || server.isStopped() ? null : server.getBaseUrl() + "/";
+    }
+
+    /**
+     * Returns the Claude hook endpoint for a particular IDE session.
+     */
+    public static String hookUrl(String sessionId) {
+        String base = hookUrl();
+        if (base == null || sessionId == null || !sessionId.matches("[A-Za-z0-9-]{1,128}")) {
+            return null;
+        }
+        return base + "claude-hook/" + sessionId;
+    }
+
+    /**
      * The MCP endpoint URL for an AI type, or null when the shared server is not running. Single source of truth for
      * the {@code {base}/mcp/{key}} route — callers must not build this string themselves, because a future route change
      * would silently break only those callers.
@@ -288,13 +307,12 @@ public final class McpServerRegistry {
     }
 
     /**
-     * Undoes each still-registered type's external CLI state (user-scope MCP endpoint + hooks) exactly once as the
-     * supervisor exits. On IDE shutdown / plugin uninstall the closing tabs' DEREGISTER events are still queued and are
-     * discarded once the shutdown flag is set, so without this the endpoint and hook written by {@code registerHooks}
-     * (and any legacy endpoint) would outlive the plugin in the user's CLI config, pointing at a dead port —
-     * permanently on uninstall. Types whose last session already deregistered in-run are no longer in
-     * {@code registrations} and are not touched again. Each registrar call is internally bounded (the CLI commands
-     * self-cap at a few seconds), keeping shutdown cost bounded and typically sub-second. Supervisor thread only.
+     * Runs each still-registered type's registrar cleanup once as the supervisor exits. Closing tabs' DEREGISTER events
+     * may still be queued when shutdown discards them, so cleanup cannot rely on those events being processed. Claude
+     * receives its permission hook per process through launch settings; registrar hook methods are no-ops. Legacy
+     * global endpoint cleanup is retained by the registrars. Types whose last session already deregistered are no
+     * longer in {@code registrations} and are not touched again. Registrar CLI calls have their own time bounds.
+     * Supervisor thread only.
      */
     private static void teardownRemainingTypes() {
         Map<AiTypeEnum, AiMcpRegistrar> firstOfType = new EnumMap<>(AiTypeEnum.class);
@@ -357,9 +375,9 @@ public final class McpServerRegistry {
             return;
         }
 
-        // First session of this AI type installs its hooks and clears any legacy global endpoint. Hooks
-        // are per-type (Claude writes a PreToolUse diff hook, Copilot is a no-op).
-        // These are ~5 s subprocess calls, now on the supervisor thread — accepted.
+        // Run the first session's registrar setup and legacy global endpoint cleanup on the supervisor thread.
+        // registerHooks is a no-op: Claude receives its permission hook per process through launch settings.
+        // Any legacy cleanup subprocess has its own time bound.
         if (typeCount(type) == 1) {
             boolean ok;
             try {
@@ -457,7 +475,7 @@ public final class McpServerRegistry {
             // The fresh instance's hookLocks/activeSessions start empty even though every still-registered session's
             // file scope survives (fileScope is the one shared instance handed to every server this method creates —
             // see FILE_SCOPE's javadoc). Without this, the next gated Edit/Write for any of these sessions finds no
-            // hook lock and is answered "defer" forever.
+            // hook lock and receives an explicit denial.
             for (String sessionId : registrations.keySet()) {
                 fresh.rehydrateSession(sessionId);
             }

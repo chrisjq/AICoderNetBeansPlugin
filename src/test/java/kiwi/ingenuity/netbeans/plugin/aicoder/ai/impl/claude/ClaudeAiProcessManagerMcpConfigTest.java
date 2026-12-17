@@ -67,7 +67,7 @@ class ClaudeAiProcessManagerMcpConfigTest {
     void setup() throws IOException {
         manager = new TestManager(events);
         manager.setupForTest();
-        workDir = Files.createTempDirectory("claude-mcp-config-test").toFile();
+        workDir = tempDir.resolve("claude-mcp-config-test").toFile();
     }
 
     @AfterEach
@@ -166,7 +166,8 @@ class ClaudeAiProcessManagerMcpConfigTest {
 
     @Test
     void withASessionConfigDirTheArgumentPointsAtAFileHoldingTheConfig() throws Exception {
-        Path configDir = Files.createTempDirectory("claude-mcp-config-dir");
+        Path configDir = tempDir.resolve("claude-mcp-config-dir");
+        Files.createDirectories(configDir);
         manager.setSessionConfigDir(configDir);
         manager.sendPrompt("prompt", workDir, List.of());
 
@@ -184,7 +185,8 @@ class ClaudeAiProcessManagerMcpConfigTest {
 
     @Test
     void aSessionConfigDirWithSpacesStaysOneEqualsFormArgumentAndCreatesTheFile() throws Exception {
-        Path configDir = Files.createTempDirectory("claude mcp config with spaces");
+        Path configDir = tempDir.resolve("claude mcp config with spaces");
+        Files.createDirectories(configDir);
         manager.setSessionConfigDir(configDir);
         manager.sendPrompt("prompt", workDir, List.of());
 
@@ -224,7 +226,8 @@ class ClaudeAiProcessManagerMcpConfigTest {
 
     @Test
     void theFileIsOverwrittenOnEachLaunchIncludingAResume() throws Exception {
-        Path configDir = Files.createTempDirectory("claude-mcp-config-dir");
+        Path configDir = tempDir.resolve("claude-mcp-config-overwrite");
+        Files.createDirectories(configDir);
         Path file = configDir.resolve("mcp-config.json");
         Files.writeString(file, "stale", StandardCharsets.UTF_8);
         manager.setSessionConfigDir(configDir);
@@ -249,7 +252,8 @@ class ClaudeAiProcessManagerMcpConfigTest {
 
     @Test
     void stopRemovesTheGeneratedMcpConfigButKeepsTheSessionConfigDirectory() throws Exception {
-        Path configDir = Files.createTempDirectory("claude-mcp-config-stop");
+        Path configDir = tempDir.resolve("claude-mcp-config-stop");
+        Files.createDirectories(configDir);
         Path file = configDir.resolve("mcp-config.json");
         manager.setSessionConfigDir(configDir);
         manager.sendPrompt("prompt", workDir, List.of());
@@ -264,7 +268,8 @@ class ClaudeAiProcessManagerMcpConfigTest {
 
     @Test
     void aConfigDirThatCannotHoldTheFileFallsBackToTheInlineForm() throws Exception {
-        Path notADirectory = Files.createTempFile("claude-mcp-config-not-a-dir", ".tmp");
+        Path notADirectory = tempDir.resolve("claude-mcp-config-not-a-dir");
+        Files.createFile(notADirectory);
         manager.setSessionConfigDir(notADirectory);
         manager.sendPrompt("prompt", workDir, List.of());
 
