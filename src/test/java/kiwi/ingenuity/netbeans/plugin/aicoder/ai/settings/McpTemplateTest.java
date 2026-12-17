@@ -3,8 +3,11 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings;
 import com.google.gson.JsonObject;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Set;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +32,19 @@ class McpTemplateTest {
         assertTrue(loaded.config().isDisabled(McpToolGroupEnum.CLIPBOARD));
         assertTrue(loaded.config().isDisabled(McpToolGroupEnum.GIT_WRITE));
         assertFalse(loaded.config().isDisabled(McpToolGroupEnum.WEB));
+    }
+
+    @Test
+    void externalToolsRoundTripAndBuiltInSeedsAreEmpty() {
+        Set<ExternalToolKey> keys = Set.of(
+                new ExternalToolKey("module", "notes_Read", ExternalToolKind.READ),
+                new ExternalToolKey("module", "notes_Write", ExternalToolKind.WRITE),
+                new ExternalToolKey("module", "notes_Action", ExternalToolKind.ACTION));
+        McpToolConfig config = McpToolConfig.of(Set.of(), keys);
+        McpTemplate template = McpTemplate.create("Tools", config);
+        assertEquals(keys, McpTemplate.fromJson(template.toJson()).config().enabledExternalTools());
+        assertTrue(McpTemplate.createDefault(McpToolConfig.ALL_ENABLED).config().enabledExternalTools().isEmpty());
+        assertTrue(McpTemplate.createMinimal().config().enabledExternalTools().isEmpty());
     }
 
     @Test

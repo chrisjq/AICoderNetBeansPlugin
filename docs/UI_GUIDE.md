@@ -21,7 +21,7 @@ This guide describes the NetBeans UI for creating and operating sessions. The fi
 
 ### Session Configuration
 
-Open the session's chat tab and choose **⚙** (Session configuration) to open **Session Configuration**. The **Session** tab holds name, description, instructions and the model and backend options. The **General** tab holds history, Save, project-file restriction, Auto-Accept and the debug log. The **MCP Tools** tab switches tool groups on or off and shows each group's Config settings while it is on. The dialog reopens on the tab you used last. New sessions take their values from the templates chosen in Create Session ([Templates](TEMPLATES.md)).
+Open the session's chat tab and choose **⚙** (Session configuration) to open **Session Configuration**. The **Session** tab holds name, description, instructions and the model and backend options. The **General** tab holds history, Save, project-file restriction, Auto-Accept and the debug log. The **MCP Tools** tab switches built-in tool groups on or off and shows each group's Config settings while it is on. Its **External Plugin Tools** section lists individual tools from approved plugins, with **All On** / **All Off** buttons per plugin. Tools start off and take their initial switches from the chosen MCP template; plugin approval and the global switch are in **Options → AI Coder → External Plugins** ([Using external tools](mcp_registration/USING.md)). The dialog reopens on the tab you used last. New sessions take their values from the templates chosen in Create Session ([Templates](TEMPLATES.md)).
 
 ## Creating a session
 

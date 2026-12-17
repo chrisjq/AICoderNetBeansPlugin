@@ -19,6 +19,9 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolPropertyEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServerUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAccess;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolSchemas;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolSchemaKeyEnum;
 
@@ -57,8 +60,11 @@ public final class ExternalToolCatalog {
         if (session == null || registry == null || !featureEnabled.getAsBoolean() || !switchEnabled.getAsBoolean()) {
             return List.of();
         }
-        Set<String> enabled = session.getSettings() == null ? Set.of() : session.getSettings().getEnabledExternalRegistrationIds();
-        return entriesFor(registry.forSession(enabled));
+        Set<ExternalToolKey> enabled = McpToolAccess.configOf(session.getSettings()).enabledExternalTools();
+        return entriesFor(registry.forSession()).stream()
+                .filter(entry -> enabled.stream().anyMatch(key -> key.module().equals(entry.module().codeNameBase())
+                        && key.wireName().equals(entry.wireName()) && key.permits(entry.kind())))
+                .toList();
     }
 
     static List<ExternalToolEntry> entriesFor(ExternalToolRegistry.ExternalToolSnapshot snapshot) {
@@ -110,6 +116,55 @@ public final class ExternalToolCatalog {
         return null;
     }
 
+    /**
+     * Keeps currently approved tools and records their current kind.
+     */
+    public static McpToolConfig filterApproved(McpToolConfig config) {
+        return filterApproved(config, ExternalToolRegistry.getDefault().forSession());
+    }
+
+    public static McpToolConfig filterApproved(McpToolConfig config, ExternalToolRegistry.ExternalToolSnapshot approved) {
+        Set<ExternalToolKey> selected = new LinkedHashSet<>();
+        for (ExternalToolEntry entry : entriesFor(approved)) {
+            if (config.enabledExternalTools().stream().anyMatch(key
+                    -> key.module().equals(entry.module().codeNameBase())
+                    && key.wireName().equals(entry.wireName()) && key.permits(entry.kind()))) {
+                selected.add(new ExternalToolKey(entry.module().codeNameBase(), entry.wireName(), entry.kind()));
+            }
+        }
+        return McpToolConfig.of(config.disabledGroups(), selected);
+    }
+
+    public static ExternalToolEntry findApproved(String wireName) {
+        return findApproved(wireName, ExternalToolRegistry.getDefault());
+    }
+
+    static ExternalToolEntry findApproved(String wireName, ExternalToolRegistry registry) {
+        if (wireName == null || wireName.isBlank() || registry == null) {
+            return null;
+        }
+        return entriesFor(registry.forSession()).stream()
+                .filter(entry -> wireName.equals(entry.wireName())).findFirst().orElse(null);
+    }
+
+    public static String switchedOffMessage(String wireName) {
+        return "Tool not enabled for this session: " + wireName
+                + ". It is switched off for this session (session settings → MCP Tools).";
+    }
+
+    public static String refusalMessage(String wireName) {
+        return refusalMessage(wireName, ExternalToolRegistry.getDefault(), FeatureEnum.EXTERNAL_MCP_TOOLS::isEnabled,
+                              PluginSettings::isAllowExternalMcpTools);
+    }
+
+    static String refusalMessage(String wireName, ExternalToolRegistry registry, BooleanSupplier featureEnabled,
+                                 BooleanSupplier switchEnabled) {
+        if (featureEnabled.getAsBoolean() && switchEnabled.getAsBoolean() && findApproved(wireName, registry) != null) {
+            return switchedOffMessage(wireName);
+        }
+        return null;
+    }
+
     @FunctionalInterface
     interface ToolCallInvoker {
 
@@ -136,7 +191,8 @@ public final class ExternalToolCatalog {
             ExternalToolEntry entry = find(session, wireName, registry, featureEnabled, switchEnabled);
             if (entry == null) {
                 McpHookServerUtil.logToolUse(sessionNameOf(session), wireName, new JsonObject());
-                return "Error: unknown tool " + wireName;
+                String refusal = refusalMessage(wireName, registry, featureEnabled, switchEnabled);
+                return refusal != null ? "Error: " + refusal : "Error: unknown tool " + wireName;
             }
             JsonObject argsForHandler = stripCredentials(args);
             McpHookServerUtil.logToolUse(sessionNameOf(session), wireName, argsForHandler);

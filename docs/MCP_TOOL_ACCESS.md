@@ -4,7 +4,7 @@
 
 See also: [Backends](BACKENDS.md) · [OpenAI Compatible](ai/openai_compatible/README.md) · How-to: [Limit session access](howto/LIMIT_ACCESS.md)
 
-Each session decides which MCP (Model Context Protocol) tools — the plugin's IDE tools — its assistant sees. Tools are arranged in **groups** within **categories**, and a session switches whole groups on or off. The switches are in **⚙ > Session Configuration > MCP Tools** and start from the MCP template chosen at creation ([Templates](TEMPLATES.md)). The tools themselves are in the [MCP tool reference](MCP_REFERENCE.md).
+Each session decides which MCP (Model Context Protocol) tools — the plugin's IDE tools — its assistant sees. Built-in tools are arranged in **groups** within **categories**, and a session switches whole groups on or off. External plugin tools have individual switches. The switches are in **⚙ > Session Configuration > MCP Tools** and start from the MCP template chosen at creation ([Templates](TEMPLATES.md)). The tools themselves are in the [MCP tool reference](MCP_REFERENCE.md).
 
 ## Groups and categories
 
@@ -37,11 +37,13 @@ Each session decides which MCP (Model Context Protocol) tools — the plugin's I
 | Collaboration | Plugin information | `GetPluginVersion` |
 | Memory (OpenAI Compatible only) | Session memory | `MemorySave`, `MemoryRead`, `MemoryDelete` ([Long-term memory](ai/openai_compatible/MEMORY.md)) |
 
+**External Plugin Tools** is a separate section from the built-in **External** category. It lists tools only from approved plugins, with an individual switch per tool and **All On** / **All Off** buttons per plugin. Each tool starts off. Approval and the global switch live in **Options → AI Coder → External Plugins**; MCP templates set initial tool switches, and the session's **MCP Tools** tab changes them for that session. Config templates do not carry these switches. A riskier kind (**read < write < action**) turns a tool's switch off until explicitly enabled again. Saving drops switches for hidden tools; applying a template copies only currently approved tools. See [Using external tools](mcp_registration/USING.md).
+
 A Git tool is in Git read or Git write by its own mutating flag. That is why `GitBranch`, `GitTag`, `GitRemote`, `GitStash` and `GitFetch` are in Git write even when they only list or fetch.
 
 ## Two layers
 
-A tool is available only when **both** allow it:
+A built-in tool is available only when **both** allow it:
 
 1. **The group switch** in MCP Tools (or the session's MCP template).
 2. **The group's Config settings**, for groups that have them. These are the permissions in [Settings](SETTINGS.md). The **MCP Tools** tab shows each group's Config section only while the group is switched on. The stored value is kept and applies again when the group is switched back on.
@@ -65,6 +67,8 @@ A tool that fails either test is left out of the tool list, and the instruction 
 - **Setting off:** "<Subject> is disabled for this session. Ask the user to enable '<setting>' …". The assistant cannot change session settings itself.
 - **Group another kind of session does not have:** "The 'Session memory' tools are not available in this kind of session."
 
+An approved external tool that is switched off is also omitted from the tool list. A call returns **"Tool not enabled for this session: <wire name>. It is switched off for this session (session settings → MCP Tools)."** Tools from unapproved plugins and unknown tools return an unknown-tool error.
+
 ## Where the switches come from
 
 - A new session gets the switches of the **MCP template** chosen in Create Session. That is Default unless you pick another, such as the built-in **Minimal** ([Templates](TEMPLATES.md#mcp-templates)).
@@ -73,4 +77,4 @@ A tool that fails either test is left out of the tool list, and the instruction 
 
 ## When a change takes effect
 
-OpenAI Compatible computes its tool list once per turn, so a change applies from the next turn. Every other backend learns its tools when its process starts. After you save a change that exposes a tool the running backend was not told about, the plugin asks "Tool changes apply when the session restarts. Restart now?" with **Restart now** and **Later**. A restart waits for the current turn to end, and the backend resumes its conversation. Switching a tool off needs no restart, because the call is refused either way. A backend that is not running picks up the change at its next start.
+These rules apply to built-in groups and individual external plugin tools. OpenAI Compatible computes its tool list once per turn, so a change applies from the next turn. Every other backend learns its tools when its process starts. After you save a change that exposes a tool the running backend was not told about, the plugin asks "Tool changes apply when the session restarts. Restart now?" with **Restart now** and **Later**. A restart waits for the current turn to end, and the backend resumes its conversation. Switching a tool off needs no restart, because the call is refused either way. A backend that is not running picks up the change at its next start.

@@ -3,8 +3,11 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Set;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings.McpToolSelectionModel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -14,6 +17,76 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class McpToolConfigTest {
+
+    @Test
+    void externalToolsRoundTripAndSurviveGroupChanges() {
+        Set<ExternalToolKey> keys = Set.of(
+                new ExternalToolKey("mod", "notes_Read", ExternalToolKind.READ),
+                new ExternalToolKey("mod", "notes_Write", ExternalToolKind.WRITE),
+                new ExternalToolKey("mod", "notes_Action", ExternalToolKind.ACTION));
+        McpToolConfig config = McpToolConfig.of(Set.of(McpToolGroupEnum.WEB), keys);
+        assertEquals(config, McpToolConfig.parseOrNull(config.toJson()));
+        assertEquals(config.hashCode(), McpToolConfig.parseOrNull(config.toJson()).hashCode());
+        assertFalse(config.equals(McpToolConfig.withDisabled(Set.of(McpToolGroupEnum.WEB))));
+        assertEquals(keys, config.with(McpToolGroupEnum.WEB, false).enabledExternalTools());
+        McpToolSelectionModel model = new McpToolSelectionModel(config);
+        model.setGroupEnabled(McpToolGroupEnum.WEB, true);
+        assertEquals(keys, model.config().enabledExternalTools());
+        assertThrows(UnsupportedOperationException.class, () -> config.enabledExternalTools().clear());
+        ExternalToolKey replacement = new ExternalToolKey("mod", "notes_Read", ExternalToolKind.WRITE);
+        McpToolConfig changed = config.withExternalTool(replacement, true);
+        assertEquals(3, changed.enabledExternalTools().size());
+        assertTrue(changed.enabledExternalTools().contains(replacement));
+        assertEquals(2, changed.withExternalTool(replacement, false).enabledExternalTools().size());
+    }
+
+    @Test
+    void storedKindsOnlyPermitEqualOrLowerRisk() {
+        ExternalToolKey read = new ExternalToolKey("mod", "notes_Read", ExternalToolKind.READ);
+        ExternalToolKey action = new ExternalToolKey("mod", "notes_Read", ExternalToolKind.ACTION);
+        assertTrue(read.permits(ExternalToolKind.READ));
+        assertFalse(read.permits(ExternalToolKind.ACTION));
+        assertTrue(action.permits(ExternalToolKind.READ));
+        assertFalse(action.permits(null));
+    }
+
+    @Test
+    void missingAndMalformedExternalToolsAreSkipped() {
+        JsonObject json = McpToolConfig.ALL_ENABLED.toJson();
+        json.remove("externalTools");
+        assertTrue(McpToolConfig.parseOrNull(json).enabledExternalTools().isEmpty());
+        json.addProperty("externalTools", "bad");
+        assertTrue(McpToolConfig.parseOrNull(json).enabledExternalTools().isEmpty());
+        JsonArray entries = new JsonArray();
+        entries.add("bad");
+        entries.add(new JsonObject());
+        for (String text : List.of(
+                "{\"tool\":\"notes_Read\",\"kind\":\"read\"}",
+                "{\"module\":\"mod\",\"kind\":\"read\"}",
+                "{\"module\":\"mod\",\"tool\":\"notes_Read\"}",
+                "{\"module\":\"mod\",\"tool\":\"notes_Read\",\"kind\":\"future\"}",
+                "{\"module\":\"mod\",\"tool\":\"invalid\",\"kind\":\"read\"}",
+                "{\"module\":7,\"tool\":\"notes_Read\",\"kind\":\"read\"}")) {
+            entries.add(JsonParser.parseString(text));
+        }
+        json.add("externalTools", entries);
+        assertTrue(McpToolConfig.parseOrNull(json).enabledExternalTools().isEmpty());
+    }
+
+    @Test
+    void externalToolsParsingIsCapped() {
+        JsonObject json = McpToolConfig.ALL_ENABLED.toJson();
+        JsonArray entries = new JsonArray();
+        for (int i = 0; i < 501; i++) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("module", "module" + i);
+            entry.addProperty("tool", "notes_Read");
+            entry.addProperty("kind", "read");
+            entries.add(entry);
+        }
+        json.add("externalTools", entries);
+        assertEquals(500, McpToolConfig.parseOrNull(json).enabledExternalTools().size());
+    }
 
     @Test
     void roundTripsDisabledGroupsAndIgnoresUnknownGroups() {

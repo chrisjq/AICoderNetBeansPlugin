@@ -24,6 +24,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpHookServer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,7 +68,8 @@ class ExternalToolGatesEndToEndTest {
         String descriptorPath = className.replace('.', '/') + ".tools.json";
         String descriptor = "{\"aicoderTools\":1,\"id\":\"notes\",\"displayName\":\"Notes\","
                 + "\"description\":\"Test registration\",\"tools\":[{\"name\":\"ReadNote\","
-                + "\"description\":\"Read a note\",\"kind\":\"read\",\"parameters\":[]}]}";
+                + "\"description\":\"Read a note\",\"kind\":\"read\",\"parameters\":[]},"
+                + "{\"name\":\"SaveNote\",\"description\":\"Save\",\"kind\":\"action\",\"parameters\":[]}]}";
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar)); InputStream bytes = Handler.class.getResourceAsStream("/" + classPath)) {
             assertNotNull(bytes);
             output.putNextEntry(new JarEntry(classPath));
@@ -102,7 +105,8 @@ class ExternalToolGatesEndToEndTest {
                                             type -> module, () -> loader, () -> null, listener -> {
                                             },
                                             type -> type.getProtectionDomain().getCodeSource().getLocation(), approvals::get, false);
-        settings.setEnabledExternalRegistrationIds(Set.of("notes"));
+        settings.setMcpToolConfig(McpToolConfig.ALL_ENABLED.withExternalTool(
+                new ExternalToolKey("test.module", WIRE, ExternalToolKind.READ), true));
         registry.refresh();
         ExternalToolRegistry.ExternalModuleSnapshot found = registry.snapshot().modules().get(0);
         assertTrue(found.registrations().get(0).valid(), found.registrations().get(0).invalidReason());
@@ -133,6 +137,25 @@ class ExternalToolGatesEndToEndTest {
     }
 
     @Test
+    void siblingToolsAndKindEscalationAreIndependent() throws Exception {
+        String action = "notes_SaveNote";
+        assertNotNull(ExternalToolCatalog.find(session, WIRE, registry, feature::get, global::get));
+        settings.setMcpToolConfig(settings.mcpToolConfig().withExternalTool(
+                new ExternalToolKey("test.module", action, ExternalToolKind.READ), true));
+        assertEquals(null, ExternalToolCatalog.find(session, action, registry, feature::get, global::get));
+        assertEquals("Error: " + ExternalToolCatalog.switchedOffMessage(action),
+                     ExternalToolCatalog.call(server, session, action, new JsonObject(), registry, adapter, feature::get, global::get));
+        assertEquals(0, invocationCount());
+        settings.setMcpToolConfig(settings.mcpToolConfig().withExternalTool(
+                new ExternalToolKey("test.module", action, ExternalToolKind.ACTION), true));
+        assertNotNull(ExternalToolCatalog.find(session, action, registry, feature::get, global::get));
+        settings.setMcpToolConfig(settings.mcpToolConfig().withExternalTool(
+                new ExternalToolKey("test.module", WIRE, ExternalToolKind.READ), false));
+        assertEquals(null, ExternalToolCatalog.find(session, WIRE, registry, feature::get, global::get));
+        assertNotNull(ExternalToolCatalog.find(session, action, registry, feature::get, global::get));
+    }
+
+    @Test
     void featureOffRefusesWithoutInvoking() throws Exception {
         feature.set(false);
         assertRefused();
@@ -158,8 +181,10 @@ class ExternalToolGatesEndToEndTest {
 
     @Test
     void sessionDisabledRefusesWithoutInvoking() throws Exception {
-        settings.setEnabledExternalRegistrationIds(Set.of());
-        assertRefused();
+        settings.setMcpToolConfig(McpToolConfig.ALL_ENABLED);
+        assertListed(false);
+        assertEquals("Error: " + ExternalToolCatalog.switchedOffMessage(WIRE), call(new JsonObject()));
+        assertEquals(0, invocationCount());
     }
 
     @Test
@@ -177,6 +202,14 @@ class ExternalToolGatesEndToEndTest {
         assertListed(false);
         assertEquals(ExternalToolRegistry.ExternalModuleStatus.CHANGED,
                      registry.statusOf(registry.snapshot().modules().get(0)));
+    }
+
+    @Test
+    void handlerLookupRechecksRevokedApproval() {
+        ExternalToolRegistry.ExternalModuleSnapshot found = registry.snapshot().modules().get(0);
+        assertNotNull(ExternalToolCatalog.find(session, WIRE, registry, feature::get, global::get));
+        approvals.set(ExternalToolApprovals.EMPTY);
+        assertEquals(null, registry.handlerFor(found, found.registrations().get(0)));
     }
 
     @Test

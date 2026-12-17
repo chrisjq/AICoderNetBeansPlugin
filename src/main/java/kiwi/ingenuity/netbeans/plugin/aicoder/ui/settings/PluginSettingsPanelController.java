@@ -8,9 +8,8 @@ import org.openide.util.HelpCtx;
 import org.openide.util.Lookup;
 
 /**
- * Registration is provided explicitly in layer.xml (for reliability with
- * user-installed NBMs in NetBeans 30 + ergonomics, mirroring the approach that
- * made the Tools menu contribution work). The annotation is left commented so
+ * Registration is provided explicitly in layer.xml (for reliability with user-installed NBMs in NetBeans 30 +
+ * ergonomics, mirroring the approach that made the Tools menu contribution work). The annotation is left commented so
  * the processor does not emit a conflicting generated-layer entry.
  */
 public class PluginSettingsPanelController extends OptionsPanelController {
@@ -18,13 +17,28 @@ public class PluginSettingsPanelController extends OptionsPanelController {
     private PluginSettingsPanel panel;
     private final PropertyChangeSupport pcs = new PropertyChangeSupport(this);
     private boolean changed = false;
+    private boolean loading = false;
 
     public PluginSettingsPanelController() {
     }
 
+    /**
+     * Wires the controller to a panel the caller created, so tests can drive the panel directly.
+     */
+    PluginSettingsPanelController(PluginSettingsPanel panel) {
+        this.panel = panel;
+        attachPanelListener(panel);
+    }
+
     @Override
     public void update() {
-        getPanel().load();
+        loading = true;
+        try {
+            getPanel().load();
+        }
+        finally {
+            loading = false;
+        }
         changed = false;
     }
 
@@ -36,7 +50,9 @@ public class PluginSettingsPanelController extends OptionsPanelController {
 
     @Override
     public void cancel() {
-        // No rollback needed — settings only written on applyChanges
+        // Nothing is written before applyChanges(), so there is nothing to roll back. update() reloads the panel from
+        // settings the next time the dialog opens, so only the changed flag needs clearing here.
+        changed = false;
     }
 
     @Override
@@ -72,13 +88,28 @@ public class PluginSettingsPanelController extends OptionsPanelController {
     private PluginSettingsPanel getPanel() {
         if (panel == null) {
             panel = new PluginSettingsPanel();
-            panel.addPropertyChangeListener(PluginSettingsPanel.PROP_CHANGED, evt -> {
-                if (!changed) {
-                    changed = true;
-                    pcs.firePropertyChange(OptionsPanelController.PROP_CHANGED, false, true);
-                }
-            });
+            attachPanelListener(panel);
         }
         return panel;
+    }
+
+    private void attachPanelListener(PluginSettingsPanel source) {
+        source.addPropertyChangeListener(PluginSettingsPanel.PROP_CHANGED, evt -> onPanelChanged());
+    }
+
+    /**
+     * NetBeans re-checks Apply and OK only when PROP_VALID is fired, so PROP_VALID is fired on every edit. PROP_CHANGED
+     * is fired once, on the first edit, to mark the controller as changed. Edits made while update() loads the panel
+     * are ignored.
+     */
+    private void onPanelChanged() {
+        if (loading) {
+            return;
+        }
+        if (!changed) {
+            changed = true;
+            pcs.firePropertyChange(OptionsPanelController.PROP_CHANGED, false, true);
+        }
+        pcs.firePropertyChange(OptionsPanelController.PROP_VALID, null, null);
     }
 }

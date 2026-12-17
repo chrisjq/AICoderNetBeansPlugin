@@ -25,6 +25,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToo
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalToolSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolText;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolHandlerFactory;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolSchemaKeyEnum;
@@ -113,7 +114,7 @@ public final class McpToolsDocumentation {
                         .append(" (").append(escape(tool.kind().jsonName())).append(")</h4>")
                         .append("<p>").append(escape(tool.description())).append("</p>");
                 if (tool.kind() == ExternalToolKind.ACTION) {
-                    html.append("<p>Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.</p>");
+                    html.append("<p>").append(escape(ExternalToolText.ACTION_WARNING)).append("</p>");
                 }
                 if (tool.parameters().isEmpty()) {
                     html.append("<p>No parameters.</p>");

@@ -12,9 +12,16 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.ConfigTemplate;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.LegacyToolGroups;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolDescriptor;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalToolSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.TemplatePersistenceManager;
 import static org.junit.jupiter.api.Assertions.*;
@@ -174,5 +181,64 @@ class SessionPickerDialogTemplatesTest {
         assertEquals("Alpha (1)", SessionPickerDialog.duplicateLabel("Alpha", List.of("Alpha", "Alpha"), 1));
         assertEquals("Alpha (2)", SessionPickerDialog.duplicateLabel("Alpha", List.of("Alpha", "Alpha"), 2));
         assertEquals("Alpha (3)", SessionPickerDialog.duplicateLabel("Alpha", List.of("Beta", "Alpha", "Alpha", "Alpha"), 3));
+    }
+
+    @Test
+    void sessionFromTemplateGetsOnlyTheApprovedExternalToolSwitch() throws Exception {
+        // The template carries a switch for the approved external tool and one for a module that is not approved.
+        ExternalToolKey approvedSwitch = new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ);
+        ExternalToolKey unapprovedModuleSwitch = new ExternalToolKey("other.module", "notes_ReadNote", ExternalToolKind.READ);
+        McpToolConfig templateConfig = McpToolConfig.of(Set.of(McpToolGroupEnum.WEB),
+                                                        List.of(approvedSwitch, unapprovedModuleSwitch));
+        AiSession session = AiSession.create(null, AiTypeEnum.CODEX);
+        AiSessionSettings chosen = new AiSessionSettings();
+
+        SessionPickerDialog.applyTemplates(session, ConfigTemplate.create("Chosen", chosen),
+                                           McpTemplate.create("WithExternal", templateConfig), () -> approvedSnapshot());
+
+        // Only the approved tool's switch reaches the session; the disabled built-in group is still copied.
+        assertEquals(Set.of(new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ)),
+                     session.settings().mcpToolConfig().enabledExternalTools());
+        assertTrue(session.settings().mcpToolConfig().isDisabled(McpToolGroupEnum.WEB));
+    }
+
+    @Test
+    void sessionFromTemplateHasNoExternalToolsWhenTheModuleIsNotApproved() throws Exception {
+        // No module is approved, so every external switch is dropped while the group switches survive.
+        ExternalToolKey unapprovedSwitch = new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ);
+        McpToolConfig templateConfig = McpToolConfig.of(Set.of(McpToolGroupEnum.WEB), List.of(unapprovedSwitch));
+        AiSession session = AiSession.create(null, AiTypeEnum.CODEX);
+        AiSessionSettings chosen = new AiSessionSettings();
+
+        SessionPickerDialog.applyTemplates(session, ConfigTemplate.create("Chosen", chosen),
+                                           McpTemplate.create("WithExternal", templateConfig), ExternalToolSnapshot::empty);
+
+        assertTrue(session.settings().mcpToolConfig().enabledExternalTools().isEmpty());
+        assertTrue(session.settings().mcpToolConfig().isDisabled(McpToolGroupEnum.WEB));
+    }
+
+    @Test
+    void sessionFromTemplateReRecordsAnExternalSwitchForTheToolsCurrentKind() throws Exception {
+        // The tool's real kind is READ, so a switch recorded as ACTION is copied but re-recorded as READ.
+        ExternalToolKey overRecordedSwitch = new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.ACTION);
+        McpToolConfig templateConfig = McpToolConfig.of(Set.of(), List.of(overRecordedSwitch));
+        AiSession session = AiSession.create(null, AiTypeEnum.CODEX);
+        AiSessionSettings chosen = new AiSessionSettings();
+
+        SessionPickerDialog.applyTemplates(session, ConfigTemplate.create("Chosen", chosen),
+                                           McpTemplate.create("WithExternal", templateConfig), () -> approvedSnapshot());
+
+        assertEquals(Set.of(new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ)),
+                     session.settings().mcpToolConfig().enabledExternalTools());
+    }
+
+    private static ExternalToolSnapshot approvedSnapshot() {
+        ExternalToolSpec read = new ExternalToolSpec("ReadNote", "Reads a note.", ExternalToolKind.READ, List.of());
+        ExternalToolDescriptor descriptor = new ExternalToolDescriptor(1, "notes", "Notes", "Reads notes.", List.of(read));
+        ExternalRegistrationSnapshot registration = new ExternalRegistrationSnapshot(
+                "notes", "notes", "Notes", descriptor.description(), "test.Handler", descriptor, true, "");
+        ExternalModuleSnapshot module = new ExternalModuleSnapshot(
+                "test.module", "Test Module", "1", "1", "fingerprint", List.of(registration));
+        return new ExternalToolSnapshot(List.of(module));
     }
 }

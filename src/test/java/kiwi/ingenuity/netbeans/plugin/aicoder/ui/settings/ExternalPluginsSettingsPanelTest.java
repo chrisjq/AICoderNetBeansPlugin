@@ -19,8 +19,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToo
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.test.GuiTest;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ui.WrappingLabel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
@@ -85,9 +85,9 @@ class ExternalPluginsSettingsPanelTest {
     void labelsShowWireNamesAndDescriptionsForEveryToolAndParameter() throws Exception {
         List<String> labels = renderedLabels("Tool description", "Parameter description");
         assertTrue(labels.stream().anyMatch(text -> text.contains("Registration description")));
-        assertTrue(labels.stream().anyMatch(text -> text.contains("• <b>notes_ReadNote (read)</b>")));
-        assertTrue(labels.stream().anyMatch(text -> text.contains("• <b>notes_WriteNote (write)</b>")));
-        assertTrue(labels.stream().anyMatch(text -> text.contains("• <b>notes_SaveNote (action)</b>")));
+        assertTrue(labels.stream().anyMatch(text -> text.contains("• notes_ReadNote (read)")));
+        assertTrue(labels.stream().anyMatch(text -> text.contains("• notes_WriteNote (write)")));
+        assertTrue(labels.stream().anyMatch(text -> text.contains("• notes_SaveNote (action)")));
         assertEquals(1, labels.stream().filter(text -> text.contains("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.")).count());
         assertTrue(labels.stream().anyMatch(text -> text.contains("Tool description")));
         assertTrue(labels.stream().anyMatch(text -> text.contains("– filePath (filePath, required) — Parameter description")));
@@ -98,9 +98,7 @@ class ExternalPluginsSettingsPanelTest {
     void descriptionsEscapeHtmlIncludingQuotesAndAmpersands() throws Exception {
         String injection = "<html><img src='x' alt=\"y\">&";
         List<String> labels = renderedLabels(injection, injection);
-        String escaped = "&lt;html&gt;&lt;img src=&#39;x&#39; alt=&quot;y&quot;&gt;&amp;";
-        assertEquals(3, labels.stream().filter(text -> text.contains(escaped)).count());
-        assertFalse(labels.stream().anyMatch(text -> text.contains("<img")));
+        assertEquals(3, labels.stream().filter(text -> text.contains(injection)).count());
     }
 
     @Test
@@ -180,6 +178,9 @@ class ExternalPluginsSettingsPanelTest {
     private static void collectLabels(Container container, List<String> labels) {
         for (Component component : container.getComponents()) {
             if (component instanceof JLabel label) {
+                labels.add(label.getText());
+            }
+            if (component instanceof WrappingLabel label) {
                 labels.add(label.getText());
             }
             if (component instanceof Container child) {

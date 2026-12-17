@@ -9,10 +9,10 @@ The plugin keeps three kinds of reusable template. All are edited in **Tools > A
 | Template kind | What it holds | Built-in entries |
 |---|---|---|
 | Config template | Generic session settings: conversation, permissions, behaviour switches | **Default**, **Coordinator**, **CoderPeer**, **ReviewerPeer** |
-| MCP template | Which MCP tool groups are on or off | **Default**, **Minimal** |
+| MCP template | Built-in tool group switches and individual external plugin tool switches | **Default**, **Minimal** |
 | Session instruction template | A named block of session instructions | **Coordinator**, **CoderPeer**, **ReviewerPeer** |
 
-A config template never carries the backend, model, credentials or session instructions. An MCP template carries only group switches.
+A config template never carries the backend, model, credentials, session instructions or plugin tool switches. An MCP template carries built-in group switches and individual external plugin tool switches.
 
 ## Config templates
 
@@ -26,11 +26,15 @@ A config template snapshots shared session values: **Max history**, save history
 | CoderPeer | As Coordinator, but web requests off |
 | ReviewerPeer | As Coordinator, but Git **Write off**: a reviewer reads history, diffs and blame and never commits, resets or pushes |
 
-Applying a config template copies every value into the session's settings. The session's backend and backend-specific settings are untouched.
+Applying a config template copies every value into the session's settings. The session's backend, backend-specific settings and MCP tool switches are untouched.
 
 ## MCP templates
 
-An MCP template records which switchable tool groups are **off**; everything else is on. Its editor has one checkbox per group, in the categories Files, Code, Editor, Build, Git, External, Collaboration and Memory (OpenAI Compatible only). The Build queue group has no checkbox: it is derived and shown as "Build queue (derived: on/off)". A new template starts from the Default's current switches. Groups and tools are in [MCP tool access](MCP_TOOL_ACCESS.md#groups-and-categories).
+For built-in tools, an MCP template records which switchable groups are **off**; the other groups are on. Its editor has one checkbox per group, in the categories Files, Code, Editor, Build, Git, External, Collaboration and Memory (OpenAI Compatible only). The Build queue group has no checkbox: it is derived and shown as "Build queue (derived: on/off)". A new template starts from the Default's current switches. Groups and tools are in [MCP tool access](MCP_TOOL_ACCESS.md#groups-and-categories).
+
+The **External Plugin Tools** section lists only approved plugins, with one switch per tool and **All On** / **All Off** buttons per plugin. External tools start off, including in the Default and Minimal seeds. Approval and the global switch live in **Options → AI Coder → External Plugins** ([Using external tools](mcp_registration/USING.md)).
+
+A riskier kind (**read < write < action**) turns a tool's switch off until explicitly enabled again. Saving drops switches for tools no longer shown; applying a template copies only tools approved at that moment.
 
 Two templates are built in and seeded into every store whenever they are missing. An existing one is never overwritten.
 
@@ -59,10 +63,10 @@ The **Create Session** tab of the AI Manager ([UI guide](UI_GUIDE.md#ai-manager)
 - **MCP Template:** Default first, Minimal (built-in) second, then the rest by name. Default is preselected; Minimal never is.
 - **Session Instructions:** **None** first, then templates by name. **Inject Session Instructions on Create** decides when the chosen one is delivered ([Sessions](SESSIONS.md#session-instructions)).
 
-**Create & Open** copies the config template's values into each new session, sets the MCP template's switches as the session's own tool configuration, and stores the chosen instructions. Two templates can share a name; the combos then number them.
+**Create & Open** copies the config template's values into each new session, sets the MCP template's group switches and currently approved external tool switches as the session's own tool configuration, and stores the chosen instructions. Two templates can share a name; the combos then number them.
 
 ## Changing a session afterwards
 
-The **MCP Tools** panel of Session Configuration holds the per-session group switches, each group's Config section and an **Apply new MCP template…** button. The button lists templates in the picker's order. If the chosen template differs from the current switches, it asks `Applying "<name>" replaces the tool switches set in this dialog. Continue?` first. Whether the running backend needs a restart is in [When a change takes effect](MCP_TOOL_ACCESS.md#when-a-change-takes-effect).
+The **MCP Tools** panel of Session Configuration holds the per-session group switches, each group's Config section, the **External Plugin Tools** section and an **Apply new MCP template…** button. The button lists templates in the picker's order. If the chosen template differs from the current switches, including only external tool switches, it asks `Applying "<name>" replaces the tool switches set in this dialog. Continue?` first. Whether the running backend needs a restart is in [When a change takes effect](MCP_TOOL_ACCESS.md#when-a-change-takes-effect).
 
 Templates are stored with lock files, separately from sessions; see [what a session holds](SESSIONS.md#what-a-session-holds). Editing a template never changes sessions created from it.

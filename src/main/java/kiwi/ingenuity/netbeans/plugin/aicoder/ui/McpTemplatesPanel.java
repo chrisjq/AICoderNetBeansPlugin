@@ -7,18 +7,24 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import kiwi.ingenuity.netbeans.plugin.aicoder.FeatureEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.WrapLayout;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.LegacyToolGroups;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings.ExternalToolSwitchesPanel;
 
 /**
  * Editor for per-session MCP tool exposure templates.
@@ -29,6 +35,14 @@ public final class McpTemplatesPanel extends TemplatePanel<McpTemplate> {
     private final McpEditor editor;
     private final EnumMap<McpToolGroupEnum, JCheckBox> switches = new EnumMap<>(McpToolGroupEnum.class);
     private final JLabel buildQueueState = new JLabel();
+    private ExternalToolSwitchesPanel externalSwitches;
+    private McpToolConfig externalSelection = McpToolConfig.ALL_ENABLED;
+    private final Consumer<ExternalToolRegistry.ExternalToolSnapshot> inventoryListener = snapshot
+            -> SwingUtilities.invokeLater(() -> {
+                if (isDisplayable()) {
+                    rebuildExternalSwitches(externalSelection);
+                }
+            });
 
     public McpTemplatesPanel(McpTemplatePersistenceManager mcpTemplates, Runnable onTemplateChanged) {
         this(new McpEditor(), mcpTemplates, onTemplateChanged);
@@ -42,6 +56,19 @@ public final class McpTemplatesPanel extends TemplatePanel<McpTemplate> {
         this.mcpTemplates = mcpTemplates;
         buildEditor();
         initPanel();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        ExternalToolRegistry.getDefault().addPublishListener(inventoryListener);
+        rebuildExternalSwitches(externalSelection);
+    }
+
+    @Override
+    public void removeNotify() {
+        ExternalToolRegistry.getDefault().removePublishListener(inventoryListener);
+        super.removeNotify();
     }
 
     private void buildEditor() {
@@ -73,6 +100,7 @@ public final class McpTemplatesPanel extends TemplatePanel<McpTemplate> {
                 categoryPanel.add(box);
             }
         }
+        rebuildExternalSwitches(McpToolConfig.ALL_ENABLED);
         updateBuildQueueState();
     }
 
@@ -91,7 +119,7 @@ public final class McpTemplatesPanel extends TemplatePanel<McpTemplate> {
                 disabled.add(group);
             }
         });
-        return McpToolConfig.withDisabled(disabled);
+        return McpToolConfig.of(disabled, externalSwitches.selectedExternalTools());
     }
 
     /**
@@ -150,7 +178,27 @@ public final class McpTemplatesPanel extends TemplatePanel<McpTemplate> {
         applyConfigToSwitches(defaultSeedConfig());
     }
 
+    private void rebuildExternalSwitches(McpToolConfig config) {
+        externalSelection = config;
+        if (externalSwitches != null) {
+            editor.remove(externalSwitches);
+        }
+        boolean enabled = FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled() && PluginSettings.isAllowExternalMcpTools();
+        ExternalToolRegistry registry = ExternalToolRegistry.getDefault();
+        ExternalToolSwitchesPanel.EmptyState state = !enabled ? ExternalToolSwitchesPanel.EmptyState.SWITCHED_OFF
+                                                     : !registry.hasScanned() ? ExternalToolSwitchesPanel.EmptyState.LOOKING
+                                                       : ExternalToolSwitchesPanel.EmptyState.NO_APPROVED;
+        externalSwitches = new ExternalToolSwitchesPanel(registry.forSession(), state, false);
+        externalSwitches.applyConfig(config);
+        externalSwitches.addChangeListener(event -> externalSelection
+                = McpToolConfig.of(externalSelection.disabledGroups(), externalSwitches.selectedExternalTools()));
+        editor.add(externalSwitches);
+        editor.revalidate();
+        editor.repaint();
+    }
+
     private void applyConfigToSwitches(McpToolConfig config) {
+        rebuildExternalSwitches(config);
         switches.forEach((group, box) -> box.setSelected(!config.isDisabled(group)));
         updateBuildQueueState();
     }

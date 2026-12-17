@@ -184,6 +184,15 @@ class McpToolRestartFlowTest {
     }
 
     @Test
+    void secondExternalToolAndTemplateAdditionPromptButRemovalDoesNot() {
+        Set<String> one = Set.of("notes_ReadNote");
+        Set<String> two = Set.of("notes_ReadNote", "notes_SaveNote");
+        assertTrue(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(), one, two));
+        assertFalse(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(), two, one));
+        assertTrue(McpToolRestartFlow.shouldPrompt(AiTypeEnum.CLAUDE, true, Set.of(), Set.of(), Set.of(), two));
+    }
+
+    @Test
     void externalChangesFollowTheSameBackendRulesAsBuiltInTools() {
         Set<String> before = Set.of();
         Set<String> after = Set.of("demo_read");

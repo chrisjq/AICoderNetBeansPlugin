@@ -2,9 +2,15 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ui;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +60,23 @@ class TemplatePanelsTest {
             throw failure.get();
         }
         return value.get();
+    }
+
+    @Test
+    void mcpTemplateEditorDropsHiddenExternalSwitchesOnSave() throws Exception {
+        McpTemplatesPanel panel = onEdt(() -> new McpTemplatesPanel(new McpTemplatePersistenceManager(tempDir), () -> { }));
+        awaitLoaded(panel);
+        ExternalToolKey hidden = new ExternalToolKey("not.installed.module", "notes_Read", ExternalToolKind.READ);
+        McpTemplate template = McpTemplate.create("hidden", McpToolConfig.of(Set.of(), Set.of(hidden)));
+        McpToolConfig saved = onEdt(() -> {
+            Method load = McpTemplatesPanel.class.getDeclaredMethod("loadEditor", McpTemplate.class);
+            load.setAccessible(true);
+            load.invoke(panel, template);
+            Method config = McpTemplatesPanel.class.getDeclaredMethod("config");
+            config.setAccessible(true);
+            return (McpToolConfig) config.invoke(panel);
+        });
+        assertTrue(saved.enabledExternalTools().isEmpty());
     }
 
     @Test

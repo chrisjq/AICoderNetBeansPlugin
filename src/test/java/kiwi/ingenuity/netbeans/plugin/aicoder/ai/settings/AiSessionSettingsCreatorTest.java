@@ -174,22 +174,6 @@ class AiSessionSettingsCreatorTest {
     }
 
     @Test
-    void externalRegistrationIdsRoundTripAndDefaultToEmpty() {
-        assertTrue(new AiSessionSettings().getEnabledExternalRegistrationIds().isEmpty());
-
-        AiSessionSettings original = new AiSessionSettings();
-        original.setEnabledExternalRegistrationIds(Set.of("zeta.lookup", "alpha.lookup"));
-        JsonObject cfg = new JsonObject();
-        original.populateJsonObject(cfg);
-
-        AiSessionSettings loaded = baseCreator().create();
-        baseCreator().update(loaded, cfg);
-
-        assertEquals(Set.of("alpha.lookup", "zeta.lookup"), loaded.getEnabledExternalRegistrationIds());
-        assertTrue(cfg.has("externalMcpTools"));
-    }
-
-    @Test
     void malformedMcpToolConfigLeavesTheFieldNullSoLegacyTogglesStillApply() {
         JsonObject withoutGroups = new JsonObject();
         withoutGroups.add("mcpToolConfig", new JsonObject());

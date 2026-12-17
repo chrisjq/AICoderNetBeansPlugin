@@ -49,22 +49,6 @@ class PiSettingsTest {
     }
 
     @Test
-    void executablePathValidity_emptyIsValid() {
-        assertTrue(PiPluginSettings.isValidExecutablePath(""));
-        assertTrue(PiPluginSettings.isValidExecutablePath(null));
-    }
-
-    @Test
-    void executablePathValidity_relativePathIsValid() {
-        assertTrue(PiPluginSettings.isValidExecutablePath("pi"));
-    }
-
-    @Test
-    void executablePathValidity_absolutePathMustBeAFile() {
-        assertFalse(PiPluginSettings.isValidExecutablePath("/definitely/does/not/exist/pi"));
-    }
-
-    @Test
     void sessionSettings_piSessionIdAndThinkingLevelRoundTrip() {
         PiSessionSettings settings = new PiSessionSettings();
         assertNull(settings.piSessionId());

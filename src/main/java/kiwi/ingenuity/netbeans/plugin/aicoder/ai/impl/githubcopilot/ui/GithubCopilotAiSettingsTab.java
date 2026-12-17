@@ -181,12 +181,8 @@ public final class GithubCopilotAiSettingsTab implements SettingsTab {
 
     @Override
     public boolean isValid() {
-        String exe = executableField.getText().strip();
-        if (exe.isEmpty()) {
-            return true;
-        }
-        java.io.File f = new java.io.File(exe);
-        return !f.isAbsolute() || f.isFile();
+        // A missing executable is discovered automatically, so a configured path never makes the page invalid.
+        return true;
     }
 
     @Override
@@ -218,9 +214,9 @@ public final class GithubCopilotAiSettingsTab implements SettingsTab {
     }
 
     /**
-     * Rebuilds {@link #reasoningEffortCombo}'s options from {@code model}'s live-discovered supported list —
-     * empty/ absent means "no support": only {@link BlankSafeComboRenderer#DEFAULT_OPTION} is offered.
-     * Nothing about effort levels is hardcoded here.
+     * Rebuilds {@link #reasoningEffortCombo}'s options from {@code model}'s live-discovered supported list — empty/
+     * absent means "no support": only {@link BlankSafeComboRenderer#DEFAULT_OPTION} is offered. Nothing about effort
+     * levels is hardcoded here.
      */
     private void refreshReasoningEffortOptions(String model, String preferredEffort) {
         List<String> supported = GithubCopilotPluginSettings.getSupportedReasoningEfforts(model);

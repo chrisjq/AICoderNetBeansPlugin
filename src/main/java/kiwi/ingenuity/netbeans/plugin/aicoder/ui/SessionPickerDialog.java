@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.BorderFactory;
@@ -71,6 +72,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.AiTopComponent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.FormLayoutUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpToolsDocumentation;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.LegacyToolGroups;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.SessionPersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.TemplatePersistenceManager;
@@ -730,6 +733,15 @@ public class SessionPickerDialog extends JDialog {
     }
 
     static void applyTemplates(AiSession session, ConfigTemplate config, McpTemplate mcpTemplate) {
+        applyTemplates(session, config, mcpTemplate, () -> ExternalToolRegistry.getDefault().forSession());
+    }
+
+    /**
+     * The approved external tool inventory the session's MCP tool config is filtered against, supplied by the caller so
+     * a test can pass a fake registry's snapshot instead of the real IDE-wide approvals.
+     */
+    static void applyTemplates(AiSession session, ConfigTemplate config, McpTemplate mcpTemplate,
+                               Supplier<ExternalToolRegistry.ExternalToolSnapshot> approvedInventory) {
         if (config == null) {
             throw new IllegalArgumentException("A config template is required");
         }
@@ -737,7 +749,7 @@ public class SessionPickerDialog extends JDialog {
             throw new IllegalArgumentException("An MCP template is required");
         }
         config.applyTo(session.settings());
-        session.settings().setMcpToolConfig(mcpTemplate.config());
+        session.settings().setMcpToolConfig(ExternalToolCatalog.filterApproved(mcpTemplate.config(), approvedInventory.get()));
     }
 
     /**

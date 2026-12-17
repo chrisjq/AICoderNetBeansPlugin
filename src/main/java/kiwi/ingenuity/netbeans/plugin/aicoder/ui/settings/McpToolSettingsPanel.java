@@ -1,7 +1,6 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -15,25 +14,21 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.AccessControlLabelEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.DatabaseAccessOptionEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.FeatureEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
@@ -43,13 +38,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolAcce
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolDescriptor;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.McpTemplatePersistenceManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ui.DialogPlacement;
 import org.openide.util.RequestProcessor;
@@ -97,14 +87,17 @@ public final class McpToolSettingsPanel extends JPanel {
     private JPanel idleWatcherHolder;
     private final List<ActionListener> changeListeners = new ArrayList<>();
     private boolean refreshing;
-    private final Map<String, JCheckBox> externalBoxes = new TreeMap<>();
-    private final JPanel externalRows = new JPanel();
-    private final JPanel externalPanel = new JPanel(new BorderLayout(0, 4));
-    /**
-     * Stored external ids that no box offers right now (their plugin is not approved, or the feature is off). They are
-     * kept on save, so opening and saving the dialog never drops them.
-     */
-    private Set<String> externalIdsNotShown = Set.of();
+    private final JPanel externalPanel = new JPanel(new BorderLayout());
+    private ExternalToolSwitchesPanel externalSwitches;
+    private final Consumer<ExternalToolRegistry.ExternalToolSnapshot> inventoryListener = snapshot
+            -> SwingUtilities.invokeLater(() -> {
+                if (isDisplayable()) {
+                    refreshExternalGroup(model.config());
+                }
+            });
+
+    private Supplier<ExternalToolRegistry.ExternalToolSnapshot> approvedInventory
+            = () -> ExternalToolRegistry.getDefault().forSession();
 
     public McpToolSettingsPanel() {
         setBorder(BorderFactory.createTitledBorder("MCP Tools"));
@@ -140,10 +133,7 @@ public final class McpToolSettingsPanel extends JPanel {
             }
         }
 
-        externalRows.setLayout(new BoxLayout(externalRows, BoxLayout.Y_AXIS));
-        externalPanel.setBorder(BorderFactory.createTitledBorder("External plugins"));
-        externalPanel.add(externalRows, BorderLayout.CENTER);
-        externalPanel.setVisible(false);
+        refreshExternalGroup(McpToolConfig.ALL_ENABLED);
         addFull(row, externalPanel);
 
         peerMessaging.addChangeListener(e -> fireChange());
@@ -154,6 +144,28 @@ public final class McpToolSettingsPanel extends JPanel {
         git.addChangeListener(e -> fireChange());
         clipboardBox.addActionListener(e -> fireChange());
         updateConfigSettingsVisibility();
+    }
+
+    /**
+     * Replaces the inventory of approved external tools that the panel offers and applies. Used by tests to supply a
+     * fixed inventory in place of the default registry. Must be called on the EDT.
+     */
+    void setApprovedInventory(Supplier<ExternalToolRegistry.ExternalToolSnapshot> inventory) {
+        approvedInventory = inventory;
+        refreshExternalGroup(model.config());
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        ExternalToolRegistry.getDefault().addPublishListener(inventoryListener);
+        refreshExternalGroup(model.config());
+    }
+
+    @Override
+    public void removeNotify() {
+        ExternalToolRegistry.getDefault().removePublishListener(inventoryListener);
+        super.removeNotify();
     }
 
     public void addChangeListener(ActionListener listener) {
@@ -182,7 +194,7 @@ public final class McpToolSettingsPanel extends JPanel {
             git.setOptionSelected(option, settings.effectiveAllowGitAccessOption(option));
         }
         clipboardBox.setSelected(settings.effectiveEnableClipboardAccess());
-        refreshExternalGroup(settings);
+        refreshExternalGroup(model.config());
         updateConfigSettingsVisibility();
     }
 
@@ -211,115 +223,23 @@ public final class McpToolSettingsPanel extends JPanel {
         return panel != null && panel.isVisible();
     }
 
-    /**
-     * The external registration ids this session may use: the ticked boxes, plus the stored ids no box offers, so that
-     * saving never drops them.
-     */
-    public Set<String> selectedExternalRegistrationIds() {
-        Set<String> ids = new TreeSet<>(externalIdsNotShown);
-        for (Map.Entry<String, JCheckBox> entry : externalBoxes.entrySet()) {
-            if (entry.getValue().isSelected()) {
-                ids.add(entry.getKey());
-            }
-        }
-        return ids;
-    }
-
-    /**
-     * Rebuilds the External plugins section from the approved registrations. The section is shown only when the feature
-     * and the global switch are both on, and it has at least one approved, valid registration to offer.
-     */
-    private void refreshExternalGroup(AiSessionSettings settings) {
-        Set<String> stored = settings.getEnabledExternalRegistrationIds();
-        externalRows.removeAll();
-        externalBoxes.clear();
-        externalIdsNotShown = new TreeSet<>(stored);
-        if (FeatureEnum.EXTERNAL_MCP_TOOLS.isEnabled() && PluginSettings.isAllowExternalMcpTools()) {
-            ExternalToolRegistry registry = ExternalToolRegistry.getDefault();
-            List<ExternalRegistrationRow> approved = new ArrayList<>();
-            for (ExternalModuleSnapshot module : registry.snapshot().modules()) {
-                if (registry.statusOf(module) != ExternalModuleStatus.APPROVED) {
-                    continue;
-                }
-                for (ExternalRegistrationSnapshot registration : module.registrations()) {
-                    if (registration.valid()) {
-                        approved.add(new ExternalRegistrationRow(module, registration));
-                    }
-                }
-            }
-            approved.sort(Comparator.comparing(row -> row.registration().id()));
-            for (ExternalRegistrationRow item : approved) {
-                ExternalRegistrationSnapshot registration = item.registration();
-                if (externalBoxes.containsKey(registration.id())) {
-                    continue;
-                }
-                ExternalToolDescriptor descriptor = registration.descriptor();
-                JCheckBox box = new JCheckBox("<html>" + escapeHtml(registration.displayName()) + "</html>", stored.contains(registration.id()));
-                box.setToolTipText(htmlText(descriptor.description()));
-                box.addActionListener(e -> {
-                    if (!refreshing) {
-                        fireChange();
-                    }
-                });
-                externalBoxes.put(registration.id(), box);
-                externalIdsNotShown.remove(registration.id());
-                JLabel idLabel = new JLabel(registration.id());
-                idLabel.setForeground(Color.GRAY);
-                JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-                row.setAlignmentX(Component.LEFT_ALIGNMENT);
-                row.add(box);
-                row.add(idLabel);
-                externalRows.add(row);
-                addExternalDetail(descriptor.description());
-                addExternalDetail("From: " + item.module().moduleDisplayName()
-                        + " (" + item.module().codeNameBase() + ")");
-                for (ExternalToolSpec tool : descriptor.tools()) {
-                    addExternalToolDetails(descriptor.id(), tool);
-                }
-            }
-        }
-        externalPanel.setVisible(!externalBoxes.isEmpty());
+    private void refreshExternalGroup(McpToolConfig config) {
+        externalPanel.removeAll();
+        externalSwitches = new ExternalToolSwitchesPanel(approvedInventory.get(),
+                                                         ExternalToolSwitchesPanel.EmptyState.NO_APPROVED, true);
+        externalSwitches.applyConfig(config);
+        externalSwitches.addChangeListener(event -> {
+            model.applyConfig(McpToolConfig.of(model.config().disabledGroups(), externalSwitches.selectedExternalTools()));
+            fireChange();
+        });
+        externalPanel.add(externalSwitches, BorderLayout.CENTER);
+        externalPanel.setVisible(externalSwitches.isVisible());
         revalidate();
         repaint();
     }
 
-    private void addExternalToolDetails(String id, ExternalToolSpec tool) {
-        addExternalDetail(id + "_" + tool.name() + " (" + tool.kind().jsonName() + ")", 16, tool.description());
-        if (tool.kind() == ExternalToolKind.ACTION) {
-            addExternalDetail("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.", 32, null);
-        }
-    }
-
-    private void addExternalDetail(String text) {
-        addExternalDetail(text, 16, null);
-    }
-
-    private void addExternalDetail(String text, int indent, String toolDescription) {
-        String escaped = escapeHtml(text);
-        JLabel detail = new JLabel("<html><body style='width:" + (520 - indent) + "px'>"
-                + (toolDescription == null ? escaped : "• <b>" + escaped + "</b> — " + escapeHtml(toolDescription)) + "</body></html>");
-        detail.setBorder(BorderFactory.createEmptyBorder(0, indent, 2, 4));
-        detail.setAlignmentX(Component.LEFT_ALIGNMENT);
-        externalRows.add(detail);
-    }
-
-    private static String htmlText(String text) {
-        return "<html><body style='width:480px'>" + escapeHtml(text) + "</body></html>";
-    }
-
-    private static String escapeHtml(String text) {
-        return text == null ? "" : text.replace("&", "&amp;")
-                .replace("<", "&lt;").replace(">", "&gt;")
-                .replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    private record ExternalRegistrationRow(ExternalModuleSnapshot module,
-                                           ExternalRegistrationSnapshot registration) {
-
-    }
-
     public McpToolConfig selectedConfig() {
-        return model.config();
+        return McpToolConfig.of(model.config().disabledGroups(), externalSwitches.selectedExternalTools());
     }
 
     public boolean isGroupEnabled(McpToolGroupEnum group) {
@@ -398,6 +318,7 @@ public final class McpToolSettingsPanel extends JPanel {
     public void applyConfig(McpToolConfig config) {
         model.applyConfig(config);
         refreshGroupBoxes();
+        refreshExternalGroup(config);
         fireChange();
     }
 
@@ -558,8 +479,8 @@ public final class McpToolSettingsPanel extends JPanel {
      * Applies a selected MCP template after confirming that it would replace different switches.
      */
     void applyTemplate(TemplateChoice choice) {
-        McpToolConfig selected = choice.template().config();
-        if (model.config().equals(selected) || templateApplyConfirmation.test(this, choice)) {
+        McpToolConfig selected = ExternalToolCatalog.filterApproved(choice.template().config(), approvedInventory.get());
+        if (selectedConfig().equals(selected) || templateApplyConfirmation.test(this, choice)) {
             applyConfig(selected);
         }
     }

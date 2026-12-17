@@ -17,6 +17,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpInstructionOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.McpToolEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.session.AbstractAiSession;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,6 +50,52 @@ class ExternalToolCatalogTest {
         assertTrue(ExternalToolCatalog.toolsFor(newSession(settingsWith()), registry, () -> true, () -> true).isEmpty());
         approvals.set(ExternalToolApprovals.EMPTY);
         assertNull(ExternalToolCatalog.find(enabled, name, registry, () -> true, () -> true));
+    }
+
+    @Test
+    void moduleAndToolSwitchControlVisibilityAndRefusal() throws Exception {
+        AtomicReference<ExternalToolApprovals> approvals = new AtomicReference<>(ExternalToolApprovals.EMPTY);
+        ExternalToolRegistry registry = approvedRegistry(approvals);
+        AiSessionSettings settings = new AiSessionSettings();
+        settings.setMcpToolConfig(McpToolConfig.ALL_ENABLED.withExternalTool(
+                new ExternalToolKey("other.module", "notes_ReadNote", ExternalToolKind.ACTION), true));
+        TestSession session = newSession(settings);
+        assertNull(ExternalToolCatalog.find(session, "notes_ReadNote", registry, () -> true, () -> true));
+        AtomicReference<Boolean> called = new AtomicReference<>(false);
+        String refused = ExternalToolCatalog.call(null, session, "notes_ReadNote", new JsonObject(), registry,
+                                                  (s, entry, args) -> {
+                                                      called.set(true);
+                                                      return "called";
+                                                  }, () -> true, () -> true);
+        assertEquals("Error: " + ExternalToolCatalog.switchedOffMessage("notes_ReadNote"), refused);
+        assertEquals(false, called.get());
+
+        settings.setMcpToolConfig(settings.mcpToolConfig().withExternalTool(
+                new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ), true));
+        assertTrue(ExternalToolCatalog.find(session, "notes_ReadNote", registry, () -> true, () -> true) != null);
+        approvals.set(ExternalToolApprovals.EMPTY);
+        assertNull(ExternalToolCatalog.find(session, "notes_ReadNote", registry, () -> true, () -> true));
+        assertEquals("Error: unknown tool notes_ReadNote", ExternalToolCatalog.call(null, session,
+                                                                                    "notes_ReadNote", new JsonObject(), registry,
+                                                                                    (s, entry, args) -> {
+                                                                                        called.set(true);
+                                                                                        return "called";
+                                                                                    }, () -> true, () -> true));
+        assertEquals(false, called.get());
+    }
+
+    @Test
+    void templateFilteringKeepsOnlyApprovedAndNonEscalatedTools() throws Exception {
+        AtomicReference<ExternalToolApprovals> approvals = new AtomicReference<>(ExternalToolApprovals.EMPTY);
+        ExternalToolRegistry registry = approvedRegistry(approvals);
+        ExternalToolKey approved = new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.ACTION);
+        ExternalToolKey hidden = new ExternalToolKey("different.module", "notes_ReadNote", ExternalToolKind.READ);
+        McpToolConfig input = McpToolConfig.of(Set.of(), Set.of(approved, hidden));
+        McpToolConfig result = ExternalToolCatalog.filterApproved(input, registry.forSession());
+        assertEquals(Set.of(new ExternalToolKey("test.module", "notes_ReadNote", ExternalToolKind.READ)),
+                     result.enabledExternalTools());
+        approvals.set(ExternalToolApprovals.EMPTY);
+        assertTrue(ExternalToolCatalog.filterApproved(input, registry.forSession()).enabledExternalTools().isEmpty());
     }
 
     @Test
@@ -107,6 +155,25 @@ class ExternalToolCatalogTest {
         String result = ExternalToolCatalog.call(null, newSession(settingsWith()), "nope_Tool", new JsonObject(),
                                                  registry, new ExternalToolAdapter(), () -> true, () -> true);
         assertEquals("Error: unknown tool nope_Tool", result);
+    }
+
+    @Test
+    void refusalMessageDistinguishesSwitchedOffFromUnknownAndUnavailable() throws Exception {
+        AtomicReference<ExternalToolApprovals> approvals = new AtomicReference<>(ExternalToolApprovals.EMPTY);
+        ExternalToolRegistry registry = approvedRegistry(approvals);
+        String toolName = "notes_ReadNote";
+
+        assertEquals(ExternalToolCatalog.switchedOffMessage(toolName),
+                     ExternalToolCatalog.refusalMessage(toolName, registry, () -> true, () -> true));
+
+        approvals.set(ExternalToolApprovals.EMPTY);
+        assertNull(ExternalToolCatalog.refusalMessage(toolName, registry, () -> true, () -> true));
+        assertNull(ExternalToolCatalog.refusalMessage("nope_Tool", registry, () -> true, () -> true));
+
+        approvals.set(ExternalToolApprovals.EMPTY.withApproval("test.module",
+                                                               registry.snapshot().modules().get(0).fingerprint()));
+        assertNull(ExternalToolCatalog.refusalMessage(toolName, registry, () -> false, () -> true));
+        assertNull(ExternalToolCatalog.refusalMessage(toolName, registry, () -> true, () -> false));
     }
 
     @Test
@@ -319,7 +386,11 @@ class ExternalToolCatalogTest {
 
     private static AiSessionSettings settingsWith(String... ids) {
         AiSessionSettings settings = new AiSessionSettings();
-        settings.setEnabledExternalRegistrationIds(Set.of(ids));
+        McpToolConfig config = McpToolConfig.ALL_ENABLED;
+        for (String id : ids) {
+            config = config.withExternalTool(new ExternalToolKey("test.module", id + "_ReadNote", ExternalToolKind.READ), true);
+        }
+        settings.setMcpToolConfig(config);
         return settings;
     }
 

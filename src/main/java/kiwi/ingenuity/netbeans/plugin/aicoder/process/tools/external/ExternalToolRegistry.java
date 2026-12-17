@@ -119,6 +119,7 @@ public final class ExternalToolRegistry {
 
     private final Object lock = new Object();
     private ExternalToolSnapshot snapshot = ExternalToolSnapshot.empty();
+    private volatile boolean scanned;
     private boolean settingsListenerAttached;
     private boolean listenersAttached;
     private FileObject listenedRoot;
@@ -247,35 +248,30 @@ public final class ExternalToolRegistry {
     }
 
     /**
-     * Returns registrations visible to a session. A registration is visible only when the global feature/switch gates
-     * pass, the registration is valid, its module is approved for the current fingerprint, and it is enabled for the
-     * session/template.
+     * Returns valid registrations from modules approved for their current fingerprints when the global gates pass.
      */
-    public ExternalToolSnapshot forSession(Set<String> enabledRegistrationIds) {
+    public ExternalToolSnapshot forSession() {
         if (!isActive()) {
             return ExternalToolSnapshot.empty();
         }
-        return filterRegistrationsForSession(snapshot(), enabledRegistrationIds);
+        return filterRegistrationsForSession(snapshot());
     }
 
-    ExternalToolSnapshot filterRegistrationsForSession(ExternalToolSnapshot current, Set<String> enabledRegistrationIds) {
-        Set<String> enabled = enabledRegistrationIds == null ? Collections.emptySet() : enabledRegistrationIds;
+    ExternalToolSnapshot filterRegistrationsForSession(ExternalToolSnapshot current) {
         ExternalToolApprovals approvals = approvalsSupplier.get();
         if (approvals == null) {
             approvals = ExternalToolApprovals.EMPTY;
         }
-        return filterRegistrationsForSession(current, approvals, enabled);
+        return filterRegistrationsForSession(current, approvals);
     }
 
-    ExternalToolSnapshot filterRegistrationsForSession(ExternalToolSnapshot current, ExternalToolApprovals approvals,
-                                                       Set<String> enabledRegistrationIds) {
+    ExternalToolSnapshot filterRegistrationsForSession(ExternalToolSnapshot current, ExternalToolApprovals approvals) {
         List<ExternalModuleSnapshot> modules = new ArrayList<>();
         for (ExternalModuleSnapshot module : current.modules()) {
             List<ExternalRegistrationSnapshot> registrations = new ArrayList<>();
             for (ExternalRegistrationSnapshot registration : module.registrations()) {
                 if (registration.valid()
-                        && approvals.isApproved(module.codeNameBase(), module.fingerprint())
-                        && enabledRegistrationIds.contains(registration.id())) {
+                        && approvals.isApproved(module.codeNameBase(), module.fingerprint())) {
                     registrations.add(registration);
                 }
             }
@@ -419,6 +415,14 @@ public final class ExternalToolRegistry {
         publishListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
+    public void removePublishListener(Consumer<ExternalToolSnapshot> listener) {
+        publishListeners.remove(listener);
+    }
+
+    public boolean hasScanned() {
+        return scanned;
+    }
+
     private void publishLocked(ExternalToolSnapshot next) {
         scanFailureStreak = false;
         retryDelayMillis = 0;
@@ -439,6 +443,7 @@ public final class ExternalToolRegistry {
             boolean active = isActiveLocked();
             syncListenersLocked(active);
             if (!active) {
+                scanned = false;
                 refreshGeneration++;
                 handlerTasks.clear();
                 hungTasks.clear();
@@ -481,6 +486,7 @@ public final class ExternalToolRegistry {
                 return;
             }
             evictStaleHandlerTasksLocked(scanned);
+            this.scanned = true;
             attachListenersLocked();
             publishLocked(scanned);
         }

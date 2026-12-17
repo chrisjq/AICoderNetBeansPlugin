@@ -141,7 +141,6 @@ public enum AiSessionSettingsKeyEnum {
     /**
      * The ids of the external MCP tool registrations this session may use. Not an MCP tool group.
      */
-    EXTERNAL_MCP_TOOLS("externalMcpTools"),
     /**
      * Random, opaque address of the session's MCP endpoint (/mcp/&lt;type&gt;/&lt;routingId&gt;)
      */

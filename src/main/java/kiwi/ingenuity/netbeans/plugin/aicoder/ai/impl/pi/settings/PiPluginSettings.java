@@ -1,6 +1,5 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.settings;
 
-import java.io.File;
 import java.util.prefs.Preferences;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import org.openide.util.NbPreferences;
@@ -77,19 +76,6 @@ public final class PiPluginSettings {
         String[] safe = models != null ? models : new String[0];
         discoveredModelsCache = safe;
         prefs().put(PiPluginSettingsKeyEnum.DISCOVERED_MODELS.key(), String.join(DISCOVERED_MODELS_DELIMITER, safe));
-    }
-
-    /**
-     * The executable-path rule shared by {@code PiAiSettingsTab.isValid()}: an empty path is valid (auto-detect at
-     * launch), an absolute path must point at an existing file, and a relative path is always accepted (resolved
-     * against PATH at launch time).
-     */
-    public static boolean isValidExecutablePath(String path) {
-        if (path == null || path.isBlank()) {
-            return true;
-        }
-        File f = new File(path);
-        return !f.isAbsolute() || f.isFile();
     }
 
     private PiPluginSettings() {

@@ -19,6 +19,7 @@ Please consult the readme that applies to your version of the plugin you are run
 - Usage and context gauges where a backend reports them.
 - Inter-AI messaging between opted-in sessions, with inbox notices, interruption and idle watchers.
 - NetBeans-aware search, navigation, diagnostics, build, test, refactoring, Git, file, database and web tools, with diff review for AI-proposed writes and confirmation for destructive actions.
+- Custom MCP tools: developers can add their own tools to AI Coder from a NetBeans plugin ([Custom MCP tools](docs/mcp_registration/README.md)).
 
 ## Requirements
 
@@ -67,7 +68,7 @@ Follow the [Getting started tutorial](docs/GETTING_STARTED.md).
 
 ## Custom MCP tools from other plugins
 
-Other NetBeans modules can register their own MCP tools for AI Coder sessions. A tool can read, propose a file edit through the diff panel, or perform an action outside files after an Allow/Deny prompt that follows the session's auto-accept rule. AI Coder cannot preview or undo an action. External tools never run a command through AI Coder. A person turns on the external-plugin switch, approves the owning module in Options, then switches each registration on per session. See [Custom MCP tools](docs/mcp_registration/README.md) for the overview, authoring guide and v1 contract.
+Other NetBeans modules can register their own MCP tools for AI Coder sessions. A tool can read, propose a file edit through the diff panel, or perform an action outside files after an Allow/Deny prompt that follows the session's auto-accept rule. AI Coder cannot preview or undo an action. External tools never run a command through AI Coder. A person turns on the external-plugin switch and approves the owning module in **Options → AI Coder → External Plugins**, then enables individual tools under **External Plugin Tools** in an MCP template or the session's **MCP Tools** tab. Every tool starts off. See [Custom MCP tools](docs/mcp_registration/README.md) for the overview, authoring guide and v1 contract.
 
 ## Architecture
 

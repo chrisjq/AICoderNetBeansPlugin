@@ -101,12 +101,12 @@ class PiAiSettingsTabTest {
     }
 
     @Test
-    void isValid_absolutePathMustExist() {
+    void isValid_missingAbsoluteExecutableDoesNotInvalidateTheTab() {
         PiAiSettingsTab tab = new PiAiSettingsTab();
         tab.load();
         JTextField executableField = firstFieldOfType(tab.getComponent(), JTextField.class);
         executableField.setText("/definitely/does/not/exist/pi");
-        assertFalse(tab.isValid());
+        assertTrue(tab.isValid());
     }
 
     @Test

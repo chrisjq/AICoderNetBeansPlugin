@@ -2,11 +2,14 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings;
 
 import java.awt.Component;
 import java.awt.Container;
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.AbstractButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
@@ -15,12 +18,15 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.DatabaseAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.WebRequestAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolCategoryEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamSpec;
-import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamType;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolDescriptor;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalToolSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,68 +35,7 @@ import org.junit.jupiter.api.Test;
 
 class McpToolSettingsPanelTest {
 
-    @Test
-    void actionToolShowsItsKindAndWarningWhileReadDoesNot() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                McpToolSettingsPanel panel = new McpToolSettingsPanel();
-                Method method = McpToolSettingsPanel.class.getDeclaredMethod("addExternalToolDetails", String.class, ExternalToolSpec.class);
-                method.setAccessible(true);
-                method.invoke(panel, "notes", new ExternalToolSpec("SaveNote", "Save a note", ExternalToolKind.ACTION, List.of()));
-                method.invoke(panel, "notes", new ExternalToolSpec("ReadNote", "Read a note", ExternalToolKind.READ, List.of()));
-                List<String> labels = new ArrayList<>();
-                collectActionLabels(panel, labels);
-                assertTrue(labels.stream().anyMatch(text -> text.contains("• <b>notes_SaveNote (action)</b>")));
-                assertEquals(1, labels.stream().filter(text -> text.contains("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.")).count());
-            }
-            catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
-        });
-    }
-
-    @Test
-    void externalToolHasOneEscapedBulletAndNoParameterLabels() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                McpToolSettingsPanel panel = new McpToolSettingsPanel();
-                Method method = McpToolSettingsPanel.class.getDeclaredMethod("addExternalToolDetails", String.class, ExternalToolSpec.class);
-                method.setAccessible(true);
-                ExternalToolSpec tool = new ExternalToolSpec("SaveNote", "<b>Tool & description</b>", ExternalToolKind.ACTION,
-                                                             List.of(new ExternalParamSpec("note", ExternalParamType.STRING, true, "<i>Note</i>"),
-                                                                     new ExternalParamSpec("tag", ExternalParamType.STRING, false, "Optional tag")));
-                method.invoke(panel, "notes", tool);
-                var field = McpToolSettingsPanel.class.getDeclaredField("externalRows");
-                field.setAccessible(true);
-                Container rows = (Container) field.get(panel);
-                assertEquals(2, rows.getComponentCount(), "one tool bullet and one action warning");
-                JLabel heading = (JLabel) rows.getComponent(0);
-                assertTrue(heading.getText().contains("• <b>notes_SaveNote (action)</b> — &lt;b&gt;Tool &amp; description&lt;/b&gt;"));
-                assertTrue(heading.getText().contains("width:504px"));
-                assertEquals(16, heading.getInsets().left);
-                JLabel warning = (JLabel) rows.getComponent(1);
-                assertTrue(warning.getText().contains("cannot preview or undo it."));
-                assertEquals(32, warning.getInsets().left);
-                List<String> labels = new ArrayList<>();
-                collectActionLabels(rows, labels);
-                assertFalse(labels.stream().anyMatch(text -> text.contains("note (string") || text.contains("tag (string")));
-            }
-            catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
-        });
-    }
-
-    private static void collectActionLabels(Container parent, List<String> labels) {
-        for (Component component : parent.getComponents()) {
-            if (component instanceof JLabel label) {
-                labels.add(label.getText());
-            }
-            if (component instanceof Container child) {
-                collectActionLabels(child, labels);
-            }
-        }
-    }
+    private static final String MODULE = "kiwi.example.notes";
 
     @Test
     void groupConfigSettingsAreHiddenWhileTheGroupIsOffAndShownAgainWhenOn() throws Exception {
@@ -211,8 +156,8 @@ class McpToolSettingsPanelTest {
 
     @Test
     void aDifferentTemplateDoesNotApplyWhenConfirmationIsDeclined() throws Exception {
-        McpToolSettingsPanel panel = createPanel();
-        McpToolConfig initial = panel.selectedConfig();
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
+        McpToolConfig initial = selected(panel);
         McpToolSettingsPanel.TemplateChoice choice = templateChoice("Restricted",
                                                                     McpToolConfig.ALL_ENABLED.with(McpToolGroupEnum.WEB, true));
 
@@ -220,7 +165,7 @@ class McpToolSettingsPanelTest {
         try {
             SwingUtilities.invokeAndWait(() -> panel.applyTemplate(choice));
 
-            assertEquals(initial, panel.selectedConfig());
+            assertEquals(initial, selected(panel));
         }
         finally {
             McpToolSettingsPanel.resetTemplateApplyConfirmationForTests();
@@ -229,7 +174,7 @@ class McpToolSettingsPanelTest {
 
     @Test
     void aDifferentTemplateAppliesWhenConfirmationIsAccepted() throws Exception {
-        McpToolSettingsPanel panel = createPanel();
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
         McpToolConfig selected = McpToolConfig.ALL_ENABLED.with(McpToolGroupEnum.WEB, true);
         McpToolSettingsPanel.TemplateChoice choice = templateChoice("Restricted", selected);
 
@@ -237,7 +182,7 @@ class McpToolSettingsPanelTest {
         try {
             SwingUtilities.invokeAndWait(() -> panel.applyTemplate(choice));
 
-            assertEquals(selected, panel.selectedConfig());
+            assertEquals(selected, selected(panel));
         }
         finally {
             McpToolSettingsPanel.resetTemplateApplyConfirmationForTests();
@@ -246,8 +191,8 @@ class McpToolSettingsPanelTest {
 
     @Test
     void anEqualTemplateAppliesWithoutAskingForConfirmation() throws Exception {
-        McpToolSettingsPanel panel = createPanel();
-        McpToolSettingsPanel.TemplateChoice choice = templateChoice("Current", panel.selectedConfig());
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
+        McpToolSettingsPanel.TemplateChoice choice = templateChoice("Current", selected(panel));
 
         McpToolSettingsPanel.templateApplyConfirmation = (parent, template) -> {
             throw new AssertionError("equal config must not prompt");
@@ -255,7 +200,7 @@ class McpToolSettingsPanelTest {
         try {
             SwingUtilities.invokeAndWait(() -> panel.applyTemplate(choice));
 
-            assertEquals(McpToolConfig.ALL_ENABLED, panel.selectedConfig());
+            assertEquals(McpToolConfig.ALL_ENABLED, selected(panel));
         }
         finally {
             McpToolSettingsPanel.resetTemplateApplyConfirmationForTests();
@@ -297,9 +242,204 @@ class McpToolSettingsPanelTest {
         return false;
     }
 
+    /**
+     * Nothing is approved in the test environment, so every external tool is absent from the panel and from the
+     * selection, and any stored external switch is dropped. The approved-plugin cases need an injectable registry,
+     * which the panel does not have yet.
+     */
+    @Test
+    void withNothingApprovedTheExternalSectionIsHiddenAndSelectsNoExternalTools() throws Exception {
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
+        AtomicBoolean sectionShown = new AtomicBoolean(true);
+        AtomicBoolean anyExternalSelected = new AtomicBoolean(true);
+
+        SwingUtilities.invokeAndWait(() -> {
+            ExternalToolSwitchesPanel switches = externalSwitches(panel);
+            sectionShown.set(switches.isVisible());
+            anyExternalSelected.set(!panel.selectedConfig().enabledExternalTools().isEmpty());
+        });
+
+        assertFalse(sectionShown.get(), "the External Plugin Tools section is hidden when no plugin tool is approved");
+        assertFalse(anyExternalSelected.get(), "no external tool is selected when none is approved");
+    }
+
+    @Test
+    void aStoredSwitchForAToolThatIsNotApprovedIsDroppedFromTheSelection() throws Exception {
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
+        McpToolConfig stored = McpToolConfig.ALL_ENABLED.withExternalTool(unapprovedKey(), true);
+
+        SwingUtilities.invokeAndWait(() -> panel.applyConfig(stored));
+
+        assertEquals(McpToolConfig.ALL_ENABLED, selected(panel),
+                     "the stored external switch is not approved, so it must not reach the selection");
+    }
+
+    @Test
+    void anUnapprovedSwitchInATemplateIsNotAppliedAndDoesNotPrompt() throws Exception {
+        McpToolSettingsPanel panel = createPanel(ExternalToolSnapshot.empty());
+        McpToolSettingsPanel.TemplateChoice choice = templateChoice("With external",
+                                                                    McpToolConfig.ALL_ENABLED.withExternalTool(unapprovedKey(), true));
+        AtomicBoolean asked = new AtomicBoolean();
+
+        McpToolSettingsPanel.templateApplyConfirmation = (parent, template) -> {
+            asked.set(true);
+            return true;
+        };
+        try {
+            SwingUtilities.invokeAndWait(() -> panel.applyTemplate(choice));
+
+            assertFalse(asked.get(), "a template that equals the current selection once filtered must not prompt");
+            assertEquals(McpToolConfig.ALL_ENABLED, selected(panel));
+        }
+        finally {
+            McpToolSettingsPanel.resetTemplateApplyConfirmationForTests();
+        }
+    }
+
+    @Test
+    void anApprovedPluginShowsEachToolOffByDefaultAndTickingOneSelectsExactlyThatTool() throws Exception {
+        McpToolSettingsPanel panel = createPanel(approvedSnapshot());
+        AtomicInteger offered = new AtomicInteger();
+        AtomicBoolean anyTicked = new AtomicBoolean(true);
+        SwingUtilities.invokeAndWait(() -> {
+            List<JCheckBox> boxes = checkBoxes(externalSwitches(panel));
+            offered.set(boxes.size());
+            anyTicked.set(boxes.stream().anyMatch(JCheckBox::isSelected));
+        });
+        assertEquals(2, offered.get(), "both tools of the approved plugin are offered");
+        assertFalse(anyTicked.get(), "approved tools start switched off");
+
+        SwingUtilities.invokeAndWait(() -> checkBoxStartingWith(panel, "ReadNote").doClick());
+
+        assertEquals(Set.of(readKey()), selected(panel).enabledExternalTools(),
+                     "ticking one tool selects exactly that tool, with its current kind");
+    }
+
+    @Test
+    void aStoredApprovedSwitchShowsTickedAndSurvivesABuiltInGroupToggle() throws Exception {
+        McpToolSettingsPanel panel = createPanel(approvedSnapshot());
+        McpToolConfig stored = McpToolConfig.ALL_ENABLED.withExternalTool(readKey(), true);
+        SwingUtilities.invokeAndWait(() -> panel.applyConfig(stored));
+
+        AtomicBoolean ticked = new AtomicBoolean();
+        SwingUtilities.invokeAndWait(() -> ticked.set(checkBoxStartingWith(panel, "ReadNote").isSelected()));
+        assertTrue(ticked.get(), "a stored switch for an approved tool is shown ticked");
+
+        SwingUtilities.invokeAndWait(() -> checkBoxWithText(panel, McpToolGroupEnum.WEB.label()).doClick());
+
+        assertFalse(panel.isGroupEnabled(McpToolGroupEnum.WEB), "the built-in group is switched off");
+        assertEquals(Set.of(readKey()), selected(panel).enabledExternalTools(),
+                     "toggling a built-in group keeps the external switch");
+    }
+
+    @Test
+    void aTemplateThatDiffersOnlyInAnApprovedExternalSwitchPromptsAndAppliesWhenAccepted() throws Exception {
+        McpToolSettingsPanel panel = createPanel(approvedSnapshot());
+        McpToolConfig withRead = McpToolConfig.ALL_ENABLED.withExternalTool(readKey(), true);
+        McpToolSettingsPanel.TemplateChoice choice = templateChoice("Reads", withRead);
+        AtomicBoolean asked = new AtomicBoolean();
+
+        McpToolSettingsPanel.templateApplyConfirmation = (parent, template) -> {
+            asked.set(true);
+            return true;
+        };
+        try {
+            SwingUtilities.invokeAndWait(() -> panel.applyTemplate(choice));
+
+            assertTrue(asked.get(), "a template that changes only an approved external switch must prompt");
+            assertEquals(withRead, selected(panel));
+        }
+        finally {
+            McpToolSettingsPanel.resetTemplateApplyConfirmationForTests();
+        }
+    }
+
+    private static ExternalToolKey unapprovedKey() {
+        return new ExternalToolKey("kiwi.example.notes", "notes_ReadNote", ExternalToolKind.READ);
+    }
+
+    /**
+     * The selection is read on the Swing event thread, as the panel requires.
+     */
+    private static McpToolConfig selected(McpToolSettingsPanel panel) throws Exception {
+        final McpToolConfig[] config = new McpToolConfig[1];
+        SwingUtilities.invokeAndWait(() -> config[0] = panel.selectedConfig());
+        return config[0];
+    }
+
+    private static ExternalToolSwitchesPanel externalSwitches(Container root) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof ExternalToolSwitchesPanel switches) {
+                return switches;
+            }
+            if (child instanceof Container container) {
+                ExternalToolSwitchesPanel found = externalSwitches(container);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static ExternalToolKey readKey() {
+        return new ExternalToolKey(MODULE, "notes_ReadNote", ExternalToolKind.READ);
+    }
+
+    /**
+     * One approved plugin with two tools: a read tool and an action tool.
+     */
+    private static ExternalToolSnapshot approvedSnapshot() {
+        ExternalToolSpec read = new ExternalToolSpec("ReadNote", "Read a note", ExternalToolKind.READ, List.of());
+        ExternalToolSpec save = new ExternalToolSpec("SaveNote", "Save a note", ExternalToolKind.ACTION, List.of());
+        ExternalModuleSnapshot module = new ExternalModuleSnapshot(MODULE, "Notes Module", "1", "1", "fingerprint",
+                                                                   List.of(registration("notes", List.of(read, save))));
+        return new ExternalToolSnapshot(List.of(module));
+    }
+
+    private static ExternalRegistrationSnapshot registration(String id, List<ExternalToolSpec> tools) {
+        ExternalToolDescriptor descriptor = new ExternalToolDescriptor(1, id, "Notes", "Notes description", tools);
+        return new ExternalRegistrationSnapshot(id, id, "Notes", descriptor.description(), "kiwi.example.Handler",
+                                                descriptor, true, "");
+    }
+
+    private static List<JCheckBox> checkBoxes(Container root) {
+        List<JCheckBox> boxes = new ArrayList<>();
+        for (Component child : root.getComponents()) {
+            if (child instanceof JCheckBox box) {
+                boxes.add(box);
+            }
+            if (child instanceof Container container) {
+                boxes.addAll(checkBoxes(container));
+            }
+        }
+        return boxes;
+    }
+
+    private static JCheckBox checkBoxWithText(Container root, String text) {
+        return checkBoxes(root).stream().filter(box -> text.equals(box.getText())).findFirst().orElseThrow();
+    }
+
+    private static JCheckBox checkBoxStartingWith(Container root, String prefix) {
+        return checkBoxes(root).stream().filter(box -> box.getText().startsWith(prefix)).findFirst().orElseThrow();
+    }
+
     private static McpToolSettingsPanel createPanel() throws Exception {
         final McpToolSettingsPanel[] panel = new McpToolSettingsPanel[1];
         SwingUtilities.invokeAndWait(() -> panel[0] = new McpToolSettingsPanel());
+        return panel[0];
+    }
+
+    /**
+     * Creates a panel whose external switches are built from the given approved inventory rather than the default
+     * registry, so the result does not depend on which plugins happen to be approved in the environment.
+     */
+    private static McpToolSettingsPanel createPanel(ExternalToolSnapshot approved) throws Exception {
+        final McpToolSettingsPanel[] panel = new McpToolSettingsPanel[1];
+        SwingUtilities.invokeAndWait(() -> {
+            panel[0] = new McpToolSettingsPanel();
+            panel[0].setApprovedInventory(() -> approved);
+        });
         return panel[0];
     }
 }

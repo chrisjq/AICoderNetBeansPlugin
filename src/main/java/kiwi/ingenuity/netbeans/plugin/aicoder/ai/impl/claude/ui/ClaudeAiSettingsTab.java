@@ -169,12 +169,8 @@ public class ClaudeAiSettingsTab implements SettingsTab {
 
     @Override
     public boolean isValid() {
-        String exe = executableField.getText().strip();
-        if (exe.isEmpty()) {
-            return true;
-        }
-        java.io.File f = new java.io.File(exe);
-        return !f.isAbsolute() || f.isFile();
+        // A missing executable is discovered automatically, so a configured path never makes the page invalid.
+        return true;
     }
 
     @Override

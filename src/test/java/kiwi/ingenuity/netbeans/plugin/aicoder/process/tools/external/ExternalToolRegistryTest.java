@@ -56,7 +56,7 @@ class ExternalToolRegistryTest {
         registry.refresh();
 
         assertTrue(registry.snapshot().modules().isEmpty());
-        assertTrue(registry.forSession(Set.of("notes")).modules().isEmpty());
+        assertTrue(registry.forSession().modules().isEmpty());
     }
 
     @Test
@@ -359,17 +359,13 @@ class ExternalToolRegistryTest {
         ExternalToolRegistry.ExternalToolSnapshot snapshot = new ExternalToolRegistry.ExternalToolSnapshot(List.of(mixed));
 
         ExternalToolRegistry unapproved = newRegistry(() -> ExternalToolApprovals.EMPTY);
-        assertTrue(unapproved.filterRegistrationsForSession(snapshot, Set.of("notes")).modules().isEmpty());
+        assertTrue(unapproved.filterRegistrationsForSession(snapshot).modules().isEmpty());
 
         ExternalToolRegistry changed = newRegistry(() -> ExternalToolApprovals.EMPTY.withApproval("test.module", "different"));
-        assertTrue(changed.filterRegistrationsForSession(snapshot, Set.of("notes")).modules().isEmpty());
-
-        ExternalToolRegistry notEnabled = newRegistry(() -> ExternalToolApprovals.EMPTY.withApproval("test.module", fingerprint));
-        assertTrue(notEnabled.filterRegistrationsForSession(snapshot, Set.of("other")).modules().isEmpty());
-        assertTrue(notEnabled.filterRegistrationsForSession(snapshot, null).modules().isEmpty());
+        assertTrue(changed.filterRegistrationsForSession(snapshot).modules().isEmpty());
 
         ExternalToolRegistry approved = newRegistry(() -> ExternalToolApprovals.EMPTY.withApproval("test.module", fingerprint));
-        ExternalToolRegistry.ExternalToolSnapshot visible = approved.filterRegistrationsForSession(snapshot, Set.of("notes", "broken"));
+        ExternalToolRegistry.ExternalToolSnapshot visible = approved.filterRegistrationsForSession(snapshot);
         assertEquals(1, visible.modules().size());
         assertEquals(1, visible.modules().get(0).registrations().size());
         assertEquals("notes", visible.modules().get(0).registrations().get(0).id());
@@ -381,7 +377,7 @@ class ExternalToolRegistryTest {
         ExternalToolRegistry.ExternalToolSnapshot snapshot = new ExternalToolRegistry.ExternalToolSnapshot(List.of(module));
         ExternalToolRegistry registry = newRegistry(() -> ExternalToolApprovals.EMPTY.withApproval("test.module", module.fingerprint()));
 
-        ExternalToolRegistry.ExternalToolSnapshot visible = registry.filterRegistrationsForSession(snapshot, Set.of("notes"));
+        ExternalToolRegistry.ExternalToolSnapshot visible = registry.filterRegistrationsForSession(snapshot);
 
         assertEquals(1, visible.modules().size());
         assertEquals("notes", visible.modules().get(0).registrations().get(0).id());

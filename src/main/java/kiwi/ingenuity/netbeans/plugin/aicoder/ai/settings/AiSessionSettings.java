@@ -1,13 +1,11 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import kiwi.ingenuity.netbeans.plugin.aicoder.DatabaseAccessOptionEnum;
@@ -58,7 +56,6 @@ public class AiSessionSettings {
     private volatile Boolean allowGitWrite;
     private volatile Boolean enableClipboardAccess;
     private volatile McpToolConfig mcpToolConfig;
-    private volatile Set<String> enabledExternalRegistrationIds = Set.of();
     private volatile String mcpRoutingId;
     private volatile Boolean backendDebugLog;
     private final Object mcpRoutingIdLock = new Object();
@@ -344,14 +341,6 @@ public class AiSessionSettings {
     }
 
     /**
-     * The ids of the external MCP tool registrations this session may use. Empty by default. An id is kept even when no
-     * installed registration has it; such an id grants nothing.
-     */
-    public Set<String> getEnabledExternalRegistrationIds() {
-        return enabledExternalRegistrationIds;
-    }
-
-    /**
      * The address of this session's MCP endpoint, or null if none has been generated yet. An address, not a credential:
      * it is written into backend configuration and process arguments.
      */
@@ -514,15 +503,6 @@ public class AiSessionSettings {
 
     public void setMcpToolConfig(McpToolConfig newMcpToolConfig) {
         this.mcpToolConfig = newMcpToolConfig;
-    }
-
-    /**
-     * Replaces the enabled external registration ids. Null means none; null elements are dropped.
-     */
-    public void setEnabledExternalRegistrationIds(Set<String> ids) {
-        this.enabledExternalRegistrationIds = ids == null
-                                              ? Set.of()
-                                              : Set.copyOf(ids.stream().filter(Objects::nonNull).toList());
     }
 
     /**
@@ -696,11 +676,6 @@ public class AiSessionSettings {
         }
         if (mcpToolConfig != null) {
             cfgObj.add(AiSessionSettingsKeyEnum.MCP_TOOL_CONFIG.key(), mcpToolConfig.toJson());
-        }
-        if (!enabledExternalRegistrationIds.isEmpty()) {
-            JsonArray ids = new JsonArray();
-            enabledExternalRegistrationIds.stream().sorted().forEach(ids::add);
-            cfgObj.add(AiSessionSettingsKeyEnum.EXTERNAL_MCP_TOOLS.key(), ids);
         }
         if (mcpRoutingId != null) {
             cfgObj.addProperty(AiSessionSettingsKeyEnum.MCP_ROUTING_ID.key(), mcpRoutingId);

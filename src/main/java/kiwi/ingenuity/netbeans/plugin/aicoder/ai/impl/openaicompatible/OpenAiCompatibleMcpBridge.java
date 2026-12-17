@@ -63,7 +63,8 @@ public final class OpenAiCompatibleMcpBridge extends AbstractMcpBridge {
      */
     private McpToolResult externalResult(String toolName, JsonObject argsWithAuth) {
         if (session == null || ExternalToolCatalog.find(session, toolName) == null) {
-            return McpToolResult.text("Error: unknown tool: " + toolName);
+            String refusal = session == null ? null : ExternalToolCatalog.refusalMessage(toolName);
+            return McpToolResult.text(refusal != null ? "Error: " + refusal : "Error: unknown tool: " + toolName);
         }
         McpHookServer server = McpServerRegistry.getServer();
         if (server == null) {

@@ -1158,8 +1158,10 @@ public class McpHookServer {
         try {
             if (tool == null) {
                 if (ExternalToolCatalog.find(session, toolName) == null) {
+                    String refusal = ExternalToolCatalog.refusalMessage(toolName);
                     McpHookServerUtil.sendJson(ex, 200,
-                                               McpHookServerUtil.mcpError(id, -32601, "Unknown tool: " + toolName));
+                                               McpHookServerUtil.mcpError(id, -32601, refusal != null
+                                                                                      ? refusal : "Unknown tool: " + toolName));
                     return;
                 }
                 // The same duplicate-parameter rule the built-in tools apply, before any external call.

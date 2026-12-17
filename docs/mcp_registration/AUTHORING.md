@@ -31,7 +31,7 @@ The file name `handler.instance` is fixed, and `instanceClass` names the handler
 
 The descriptor lives in the handler's jar, not in the layer. NetBeans merges same-named layer folders from different modules, so a layer file cannot prove which module supplied it. Keeping the descriptor beside the handler class ties the two together. A registration whose descriptor is missing, or is in a different jar from the handler, is invalid.
 
-For several registrations, add one folder per registration, each with its own descriptor and handler. Approval still applies to the whole module; enablement is per registration.
+For several registrations, add one folder per registration, each with its own descriptor and handler. Approval applies to the whole module; each tool has its own switch in MCP templates and sessions. New tools start off. Changing a tool to a riskier kind (**read < write < action**) requires the user to switch it on again after re-approval.
 
 ## Descriptor
 

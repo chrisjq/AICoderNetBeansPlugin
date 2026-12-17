@@ -13,9 +13,11 @@ import java.util.Set;
 import kiwi.ingenuity.netbeans.plugin.aicoder.GitAccessOptionEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.McpTemplate;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.ExternalToolKey;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.LegacyToolGroups;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolConfig;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.exposure.McpToolGroupEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +26,31 @@ class McpTemplatePersistenceManagerTest {
 
     @TempDir
     Path temp;
+
+    @Test
+    void knownGroupsRewritePreservesExternalTools() throws Exception {
+        ExternalToolKey key = new ExternalToolKey("module", "notes_Read", ExternalToolKind.READ);
+        McpToolConfig config = McpToolConfig.of(Set.of(), Set.of(key));
+        McpTemplate custom = McpTemplate.create("Custom", config);
+        JsonObject old = custom.toJson();
+        old.getAsJsonObject("config").remove("knownGroups");
+        JsonArray stored = new JsonArray();
+        stored.add(McpTemplate.createDefault(McpToolConfig.ALL_ENABLED).toJson());
+        stored.add(McpTemplate.createMinimal().toJson());
+        stored.add(old);
+        Path file = temp.resolve("mcp-templates.json");
+        Files.writeString(file, stored.toString());
+
+        List<McpTemplate> loaded = new McpTemplatePersistenceManager(temp).loadMcpTemplates();
+        assertEquals(Set.of(key), loaded.stream().filter(t -> t.id().equals(custom.id()))
+                     .findFirst().orElseThrow().config().enabledExternalTools());
+        JsonArray rewritten = JsonParser.parseString(Files.readString(file)).getAsJsonArray();
+        JsonObject rewrittenConfig = rewritten.asList().stream().map(e -> e.getAsJsonObject())
+                .filter(e -> custom.id().equals(e.get("id").getAsString())).findFirst().orElseThrow()
+                .getAsJsonObject("config");
+        assertTrue(rewrittenConfig.has("knownGroups"));
+        assertEquals(Set.of(key), McpToolConfig.parseOrNull(rewrittenConfig).enabledExternalTools());
+    }
 
     @Test
     void firstLoadSeedsDefaultFromLegacyEffectiveDefaults() throws Exception {

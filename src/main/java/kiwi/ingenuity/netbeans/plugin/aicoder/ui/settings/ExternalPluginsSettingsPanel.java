@@ -2,6 +2,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ui.settings;
 
 import java.awt.Component;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -16,6 +17,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalParamSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolApprovals;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolCatalog;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolKind;
@@ -24,6 +26,8 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToo
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalModuleStatus;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolRegistry.ExternalRegistrationSnapshot;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolSpec;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.external.ExternalToolText;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ui.WrappingLabel;
 
 /**
  * Options section for MCP tools that other NetBeans plugins register. Approvals are edited on a working copy and
@@ -46,8 +50,8 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
         setLayout(new GridBagLayout());
         setBorder(BorderFactory.createTitledBorder("External Plugins"));
 
-        JLabel explanation = new JLabel("<html><body style='width:520px'>Tools from other NetBeans plugins can read "
-                + "files and propose edits in your projects. Approve only plugins you trust.</body></html>");
+        WrappingLabel explanation = new WrappingLabel("Tools from other NetBeans plugins can read files and propose "
+                + "edits in your projects. Approve only plugins you trust.");
 
         allowBox.setToolTipText("Off by default. When off, no plugin tools are offered to AI sessions.");
         allowBox.addActionListener(e -> {
@@ -162,9 +166,9 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
                     box.add(toolHeading(registration.id() + "_" + tool.name() + " (" + tool.kind().jsonName() + ")"));
                     box.add(detailLine(tool.description(), 32));
                     if (tool.kind() == ExternalToolKind.ACTION) {
-                        box.add(detailLine("Runs changes outside your files. AI Coder asks before each call (unless auto-accept is on) but cannot preview or undo it.", 32));
+                        box.add(detailLine(ExternalToolText.ACTION_WARNING, 32));
                     }
-                    for (var parameter : tool.parameters()) {
+                    for (ExternalParamSpec parameter : tool.parameters()) {
                         box.add(detailLine("– " + parameter.name() + " (" + parameter.type().jsonName() + ", "
                                 + (parameter.required() ? "required" : "optional") + ") — " + parameter.description(), 32));
                     }
@@ -240,22 +244,17 @@ public final class ExternalPluginsSettingsPanel extends JPanel {
     }
 
     private static JLabel toolHeading(String text) {
-        JLabel label = new JLabel("<html><body style='width:504px'>• <b>" + escapeHtml(text) + "</b></body></html>");
+        JLabel label = line("• " + text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 0));
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;
     }
 
-    private static JLabel detailLine(String text, int indent) {
-        JLabel label = new JLabel("<html><body style='width:" + (520 - indent) + "px'>"
-                + escapeHtml(text) + "</body></html>");
+    private static WrappingLabel detailLine(String text, int indent) {
+        WrappingLabel label = new WrappingLabel(text == null ? "" : text);
         label.setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 0));
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;
     }
 
-    private static String escapeHtml(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                .replace("\"", "&quot;").replace("'", "&#39;");
-    }
 }
