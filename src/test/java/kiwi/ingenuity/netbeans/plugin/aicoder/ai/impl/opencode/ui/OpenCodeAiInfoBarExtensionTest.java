@@ -23,12 +23,12 @@ import org.junit.jupiter.api.Test;
 class OpenCodeAiInfoBarExtensionTest {
 
     private static final String OPTIONS = "["
-                                          + "{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"m1\","
-                                          + "\"options\":[{\"value\":\"m1\",\"name\":\"Model One\"},{\"value\":\"m2\",\"name\":\"Model Two\"}]},"
-                                          + "{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"build\","
-                                          + "\"options\":[{\"value\":\"build\",\"name\":\"build\"},{\"value\":\"plan\",\"name\":\"plan\"}]},"
-                                          + "{\"id\":\"effort\",\"type\":\"select\",\"currentValue\":\"low\","
-                                          + "\"options\":[{\"value\":\"low\",\"name\":\"low\"},{\"value\":\"high\",\"name\":\"high\"}]}]";
+            + "{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"m1\","
+            + "\"options\":[{\"value\":\"m1\",\"name\":\"Model One\"},{\"value\":\"m2\",\"name\":\"Model Two\"}]},"
+            + "{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"build\","
+            + "\"options\":[{\"value\":\"build\",\"name\":\"build\"},{\"value\":\"plan\",\"name\":\"plan\"}]},"
+            + "{\"id\":\"effort\",\"type\":\"select\",\"currentValue\":\"low\","
+            + "\"options\":[{\"value\":\"low\",\"name\":\"low\"},{\"value\":\"high\",\"name\":\"high\"}]}]";
 
     private static JsonArray options() {
         return JsonParser.parseString(OPTIONS).getAsJsonArray();
@@ -41,8 +41,8 @@ class OpenCodeAiInfoBarExtensionTest {
     private static OpenCodeAiInfoBarExtension bar(JsonArray initial,
                                                   OpenCodeSessionSettings settings, List<String[]> calls, AtomicReference<String> compact) {
         return new OpenCodeAiInfoBarExtension(initial, settings,
-                (id, value) -> calls.add(new String[]{id, value}),
-                () -> compact.set("compact"));
+                                              (id, value) -> calls.add(new String[]{id, value}),
+                                              () -> compact.set("compact"));
     }
 
     private static JComboBox<?> combo(JPanel panel, int index) {
@@ -72,7 +72,7 @@ class OpenCodeAiInfoBarExtensionTest {
         OpenCodeSessionSettings s = new OpenCodeSessionSettings();
         s.setModel("m2");
         assertEquals("m2", byId(OpenCodeAiInfoBarExtension.parseConfigOptions(
-                OpenCodeAiInfoBarExtension.buildFallbackConfigOptions(s)), "model").currentValue());
+                     OpenCodeAiInfoBarExtension.buildFallbackConfigOptions(s)), "model").currentValue());
     }
 
     @Test
@@ -88,7 +88,7 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void parsesModelModeEffortIntoThreeCombosInOrder() {
         assertEquals(List.of("model", "mode", "effort"),
-                OpenCodeAiInfoBarExtension.parseConfigOptions(options()).stream().map(OptionSpec::id).toList());
+                     OpenCodeAiInfoBarExtension.parseConfigOptions(options()).stream().map(OptionSpec::id).toList());
     }
 
     @Test
@@ -116,7 +116,7 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void optionWithoutNameFallsBackToValueAsDisplay() {
         JsonArray a = JsonParser.parseString("[{\"id\":\"model\",\"type\":\"select\","
-                                             + "\"options\":[{\"value\":\"m1\"}]}]").getAsJsonArray();
+                + "\"options\":[{\"value\":\"m1\"}]}]").getAsJsonArray();
         OptionSpec s = OpenCodeAiInfoBarExtension.parseConfigOptions(a).get(0);
         assertEquals(List.of("m1"), s.displayNames());
         assertEquals("m1", s.valueForDisplay("m1"));
@@ -125,28 +125,28 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void optionWithBlankNameFallsBackToValueAsDisplay() {
         JsonArray a = JsonParser.parseString("[{\"id\":\"effort\",\"type\":\"select\","
-                                             + "\"options\":[{\"value\":\"high\",\"name\":\"\"}]}]").getAsJsonArray();
+                + "\"options\":[{\"value\":\"high\",\"name\":\"\"}]}]").getAsJsonArray();
         assertEquals(List.of("high"), OpenCodeAiInfoBarExtension.parseConfigOptions(a).get(0).displayNames());
     }
 
     @Test
     void optionWithWhitespaceOnlyNameFallsBackToValueAsDisplay() {
         JsonArray a = JsonParser.parseString("[{\"id\":\"effort\",\"type\":\"select\","
-                                             + "\"options\":[{\"value\":\"high\",\"name\":\"  \"}]}]").getAsJsonArray();
+                + "\"options\":[{\"value\":\"high\",\"name\":\"  \"}]}]").getAsJsonArray();
         assertEquals(List.of("high"), OpenCodeAiInfoBarExtension.parseConfigOptions(a).get(0).displayNames());
     }
 
     @Test
     void optionWithBlankNameAndBlankValueStaysBlankForRenderer() {
         JsonArray a = JsonParser.parseString("[{\"id\":\"effort\",\"type\":\"select\","
-                                             + "\"options\":[{\"value\":\"\",\"name\":\"\"}]}]").getAsJsonArray();
+                + "\"options\":[{\"value\":\"\",\"name\":\"\"}]}]").getAsJsonArray();
         assertEquals(List.of(""), OpenCodeAiInfoBarExtension.parseConfigOptions(a).get(0).displayNames());
     }
 
     @Test
     void nonSelectAndMalformedEntriesAreFilteredOut() {
         JsonArray a = JsonParser.parseString("[{\"id\":\"model\",\"type\":\"info\"},"
-                                             + "{\"type\":\"select\"},\"bad\",42]").getAsJsonArray();
+                + "{\"type\":\"select\"},\"bad\",42]").getAsJsonArray();
         assertTrue(OpenCodeAiInfoBarExtension.parseConfigOptions(a).isEmpty());
     }
 
@@ -165,11 +165,11 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void preserveSelectionsKeepsDisplayedCurrentValueButUsesRefreshedOptionList() {
         JsonArray displayed = JsonParser.parseString("[{\"id\":\"model\",\"type\":\"select\","
-                                                     + "\"currentValue\":\"old\",\"options\":[{\"value\":\"old\",\"name\":\"old\"}]}]").getAsJsonArray();
+                + "\"currentValue\":\"old\",\"options\":[{\"value\":\"old\",\"name\":\"old\"}]}]").getAsJsonArray();
         JsonArray refreshed = JsonParser.parseString("[{\"id\":\"model\",\"type\":\"select\","
-                                                     + "\"currentValue\":\"new\",\"options\":[{\"value\":\"new\",\"name\":\"new\"}]}]").getAsJsonArray();
+                + "\"currentValue\":\"new\",\"options\":[{\"value\":\"new\",\"name\":\"new\"}]}]").getAsJsonArray();
         assertEquals("old", byId(OpenCodeAiInfoBarExtension.parseConfigOptions(
-                OpenCodeAiInfoBarExtension.preserveSelections(displayed, refreshed)), "model").currentValue());
+                     OpenCodeAiInfoBarExtension.preserveSelections(displayed, refreshed)), "model").currentValue());
     }
 
     @Test
@@ -177,7 +177,7 @@ class OpenCodeAiInfoBarExtensionTest {
         JsonArray displayed = JsonParser.parseString("[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"plan\",\"options\":[]}]").getAsJsonArray();
         JsonArray refreshed = JsonParser.parseString("[{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"m1\",\"options\":[]}]").getAsJsonArray();
         assertEquals("m1", byId(OpenCodeAiInfoBarExtension.parseConfigOptions(
-                OpenCodeAiInfoBarExtension.preserveSelections(displayed, refreshed)), "model").currentValue());
+                     OpenCodeAiInfoBarExtension.preserveSelections(displayed, refreshed)), "model").currentValue());
     }
 
     @Test
@@ -243,7 +243,7 @@ class OpenCodeAiInfoBarExtensionTest {
         });
         assertEquals("opencode/m2", byId(OpenCodeAiInfoBarExtension.parseConfigOptions(snapshot(ext)), "model").currentValue());
         assertEquals("opencode/m2", combo(ext.comboPanel, 0).getSelectedItem(),
-                "the real model combo must visibly retain the persisted namespace-qualified model");
+                     "the real model combo must visibly retain the persisted namespace-qualified model");
     }
 
     @Test
@@ -419,7 +419,7 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void optionSpecsRetainOptionOrder() {
         assertEquals(List.of("m1", "m2"), byId(OpenCodeAiInfoBarExtension.parseConfigOptions(options()), "model")
-                .options().stream().map(OptionValue::value).toList());
+                     .options().stream().map(OptionValue::value).toList());
     }
 
     @Test
@@ -430,7 +430,7 @@ class OpenCodeAiInfoBarExtensionTest {
     @Test
     void modelDisplayNamesAreStable() {
         assertEquals(List.of("Model One", "Model Two"),
-                byId(OpenCodeAiInfoBarExtension.parseConfigOptions(options()), "model").displayNames());
+                     byId(OpenCodeAiInfoBarExtension.parseConfigOptions(options()), "model").displayNames());
     }
 
     @Test

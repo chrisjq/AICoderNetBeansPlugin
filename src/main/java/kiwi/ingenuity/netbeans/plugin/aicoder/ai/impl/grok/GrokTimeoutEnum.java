@@ -9,8 +9,7 @@ public enum GrokTimeoutEnum {
     GROK_MODEL_DISCOVERY_MILLIS(15_000L, Kind.OPERATION),
     GROK_EXECUTABLE_TEST_MILLIS(10_000L, Kind.OPERATION),
     /**
-     * Bound for one {@code grok mcp add} subprocess call (writes this plugin's server entry into
-     * {@code ~/.grok/config.toml}).
+     * Maximum wait for MCP server registration when starting a Grok session.
      */
     GROK_CLI_CONFIG_WRITE_MILLIS(5_000L, Kind.OPERATION),
     /**

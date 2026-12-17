@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every call into the bar below runs on the EDT via {@code invokeAndWait}, matching how the core actually
- * delivers to it in production.
+ * Every call into the bar below runs on the EDT via {@code invokeAndWait}, matching how the core actually delivers to
+ * it in production.
  */
 class GrokAiInfoBarExtensionTest {
 
@@ -24,8 +24,8 @@ class GrokAiInfoBarExtensionTest {
         SwingUtilities.invokeAndWait(() -> provider.setSelectedReasoningEffort("xhigh"));
 
         assertNull(provider.getSelectedReasoningEffort(),
-                "xhigh is unsupported by grok-4.5 and must fall back to \"(model default)\", not become the "
-                + "actual selection");
+                   "xhigh is unsupported by grok-4.5 and must fall back to \"(model default)\", not become the "
+                   + "actual selection");
     }
 
     @Test
@@ -44,8 +44,8 @@ class GrokAiInfoBarExtensionTest {
 
         assertEquals("grok-4.6", provider.getSelectedModel());
         assertEquals("xhigh", provider.getSelectedReasoningEffort(),
-                "the effort combo must offer the NEW model's levels (grok-4.6 supports xhigh), not stale "
-                + "options left over from the old model (grok-4.5, which does not)");
+                     "the effort combo must offer the NEW model's levels (grok-4.6 supports xhigh), not stale "
+                     + "options left over from the old model (grok-4.5, which does not)");
     }
 
     @Test

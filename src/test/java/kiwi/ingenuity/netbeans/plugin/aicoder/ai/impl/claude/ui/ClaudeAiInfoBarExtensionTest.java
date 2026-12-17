@@ -19,10 +19,10 @@ class ClaudeAiInfoBarExtensionTest {
 
         SwingUtilities.invokeAndWait(() -> extension.onBusyChanged(true));
         assertTrue(actions.stream().noneMatch(JComponent::isEnabled),
-                "busy must disable Claude's model, effort, and Compact controls");
+                   "busy must disable Claude's model, effort, and Compact controls");
 
         SwingUtilities.invokeAndWait(() -> extension.onBusyChanged(false));
         assertTrue(actions.stream().allMatch(JComponent::isEnabled),
-                "ready must re-enable Claude's model, effort, and Compact controls");
+                   "ready must re-enable Claude's model, effort, and Compact controls");
     }
 }

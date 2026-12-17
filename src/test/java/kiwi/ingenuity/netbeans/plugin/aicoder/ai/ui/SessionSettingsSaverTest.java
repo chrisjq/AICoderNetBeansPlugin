@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The off-EDT settings save: the caller never waits for the file lock, and the file still ends up holding the
- * latest state with no request lost.
+ * The off-EDT settings save: the caller never waits for the file lock, and the file still ends up holding the latest
+ * state with no request lost.
  */
 class SessionSettingsSaverTest {
 
@@ -46,8 +46,8 @@ class SessionSettingsSaverTest {
     }
 
     /**
-     * Returns once every task already queued on the pool has finished: the single worker runs them in order,
-     * so a no-op queued behind them cannot start before they are done.
+     * Returns once every task already queued on the pool has finished: the single worker runs them in order, so a no-op
+     * queued behind them cannot start before they are done.
      */
     private void drain() throws Exception {
         pool.submit(() -> {
@@ -66,8 +66,7 @@ class SessionSettingsSaverTest {
     }
 
     /**
-     * A manager whose save blocks until released, standing in for a save waiting on the cross-process file
-     * lock.
+     * A manager whose save blocks until released, standing in for a save waiting on the cross-process file lock.
      */
     private static final class GatedManager extends SessionPersistenceManager {
 
@@ -116,9 +115,9 @@ class SessionSettingsSaverTest {
         });
 
         assertTrue(returned.await(WAIT_SECONDS, TimeUnit.SECONDS),
-                "requestSave must not wait for a save that is blocked on the file lock");
+                   "requestSave must not wait for a save that is blocked on the file lock");
         assertTrue(manager.firstSaveStarted.await(WAIT_SECONDS, TimeUnit.SECONDS),
-                "the save must still run, off the calling thread");
+                   "the save must still run, off the calling thread");
         manager.releaseFirstSave.countDown();
     }
 
@@ -154,7 +153,7 @@ class SessionSettingsSaverTest {
 
         drain();
         assertEquals(List.of("first", "second"), manager.savedDescriptions,
-                "the change made during the first save must be written by a second one");
+                     "the change made during the first save must be written by a second one");
     }
 
     @Test
@@ -211,7 +210,7 @@ class SessionSettingsSaverTest {
         });
 
         assertTrue(returned.await(WAIT_SECONDS, TimeUnit.SECONDS),
-                "deleteAndAbandon must not wait for a save that is blocked on the file lock");
+                   "deleteAndAbandon must not wait for a save that is blocked on the file lock");
         assertFalse(deletion[0].isDone(), "the delete must not have run while the save still holds the lock");
         manager.releaseFirstSave.countDown();
         deletion[0].get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -234,7 +233,7 @@ class SessionSettingsSaverTest {
         drain();
 
         assertEquals(List.of("save", "delete"), manager.events,
-                "a save queued before the delete and one requested after it must both be skipped");
+                     "a save queued before the delete and one requested after it must both be skipped");
     }
 
     @Test

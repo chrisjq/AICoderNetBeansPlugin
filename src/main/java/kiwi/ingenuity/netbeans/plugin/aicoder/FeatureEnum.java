@@ -8,7 +8,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder;
 public enum FeatureEnum {
 
     /**
-     * MCP tools contributed by other NetBeans plugins. See docs-private/2026-12-05-external-mcp-tools-plan.md.
+     * Enables MCP tools contributed by other NetBeans plugins.
      */
     EXTERNAL_MCP_TOOLS(true);
 

@@ -16,9 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * Covers {@link GithubCopilotAiInfoBarExtension#onSessionSettingsChanged} re-syncing the reasoning-effort
- * combo, the asymmetry Boss's review flagged against {@code onModelChanged}'s existing handling — mirrors
- * {@code OllamaAiInfoBarExtension.onSessionSettingsChanged}'s session-or-global-default seeding rule.
+ * Verifies that session settings changes re-sync the reasoning-effort combo as model changes already do. An unset
+ * session effort displays the global default without persisting that default into the session.
  */
 class GithubCopilotAiInfoBarExtensionTest {
 
@@ -41,11 +40,11 @@ class GithubCopilotAiInfoBarExtensionTest {
 
         SwingUtilities.invokeAndWait(() -> ext.onBusyChanged(true));
         assertTrue(actions.stream().noneMatch(javax.swing.JComponent::isEnabled),
-                "busy must disable Compact, the model combo and the reasoning-effort combo");
+                   "busy must disable Compact, the model combo and the reasoning-effort combo");
 
         SwingUtilities.invokeAndWait(() -> ext.onBusyChanged(false));
         assertTrue(actions.stream().allMatch(javax.swing.JComponent::isEnabled),
-                "ready must re-enable every action control");
+                   "ready must re-enable every action control");
     }
 
     @Test
@@ -96,7 +95,7 @@ class GithubCopilotAiInfoBarExtensionTest {
             SwingUtilities.invokeAndWait(() -> ext.onSessionSettingsChanged(settings));
 
             assertEquals("medium", ext.getSelectedReasoningEffort(),
-                    "with no session value, the combo must fall back to the global default rather than blanking");
+                         "with no session value, the combo must fall back to the global default rather than blanking");
         }
         finally {
             GithubCopilotPluginSettings.setReasoningEffort(globalBefore);
@@ -122,8 +121,8 @@ class GithubCopilotAiInfoBarExtensionTest {
             SwingUtilities.invokeAndWait(() -> ext.onSessionSettingsChanged(settings));
 
             assertNull(ext.getSelectedReasoningEffort(),
-                    "with no live discovery data for the current model, the combo must show \"(model default)\" "
-                    + "— never the global default, even though one is configured");
+                       "with no live discovery data for the current model, the combo must show \"(model default)\" "
+                       + "— never the global default, even though one is configured");
         }
         finally {
             GithubCopilotPluginSettings.setReasoningEffort(globalBefore);

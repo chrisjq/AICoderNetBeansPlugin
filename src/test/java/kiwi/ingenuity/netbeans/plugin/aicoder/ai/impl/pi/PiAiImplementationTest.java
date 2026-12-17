@@ -53,16 +53,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * PiAiImplementation had zero test coverage. Mirrors ClaudeAiImplementationTest's shape (a
- * currentSession-seeded anonymous subclass, no real start()/MCP registration) and covers: afterStart()'s
- * resumeSession + effective-thinking-level wiring, onStarted()'s persistence of a freshly minted pi session
- * id, isStoredSessionValid(), and compact()'s running guard.
+ * PiAiImplementation had zero test coverage. Mirrors ClaudeAiImplementationTest's shape (a currentSession-seeded
+ * anonymous subclass, no real start()/MCP registration) and covers: afterStart()'s resumeSession +
+ * effective-thinking-level wiring, onStarted()'s persistence of a freshly minted pi session id, isStoredSessionValid(),
+ * and compact()'s running guard.
  */
 class PiAiImplementationTest {
 
     private static PiAiImplementation implFor(AiSession session) {
         return implFor(session, e -> {
-        });
+               });
     }
 
     private static PiAiImplementation implFor(AiSession session, AiProcessEventListener listener) {
@@ -95,7 +95,7 @@ class PiAiImplementationTest {
             PiAiImplementation impl = implFor(newSession("pi-model-1", settings));
 
             assertEquals("anthropic/claude-sonnet-4-6", impl.getCurrentModel(),
-                    "a reopened session with its own stored model must win over the global default, not fall back to it");
+                         "a reopened session with its own stored model must win over the global default, not fall back to it");
         }
         finally {
             PiPluginSettings.setModel(globalBefore);
@@ -110,7 +110,7 @@ class PiAiImplementationTest {
             PiAiImplementation impl = implFor(newSession("pi-model-2", new PiSessionSettings()));
 
             assertEquals("github-copilot/gpt-5-mini", impl.getCurrentModel(),
-                    "only a session with no stored model at all should fall back to the global default");
+                         "only a session with no stored model at all should fall back to the global default");
         }
         finally {
             PiPluginSettings.setModel(globalBefore);
@@ -128,7 +128,7 @@ class PiAiImplementationTest {
         impl.afterStart();
 
         assertEquals("stored-pi-id", impl.delegate().getPiSessionId(),
-                "afterStart() must call resumeSession() with the settings' own stored id");
+                     "afterStart() must call resumeSession() with the settings' own stored id");
         List<String> cmd = impl.delegate().buildLaunchCommand("sid", "/tmp/ext.ts");
         int idx = cmd.indexOf("--thinking");
         assertTrue(idx >= 0, cmd.toString());
@@ -214,7 +214,7 @@ class PiAiImplementationTest {
 
         JButton versionBtn = (JButton) bar.createComponents().get(3);
         assertTrue(versionBtn.isVisible(),
-                "a bar opened after the probe already ran has no event to wait for, so it must be seeded with the check");
+                   "a bar opened after the probe already ran has no event to wait for, so it must be seeded with the check");
     }
 
     // ---- model catalog: the bar hears the type-wide list from the property bus, and a late bar is seeded from the cache ----
@@ -235,7 +235,7 @@ class PiAiImplementationTest {
                 shown.add(modelCombo.getItemAt(i));
             }
             assertEquals(List.of("catalog-p/one", "catalog-p/two"), shown,
-                    "the bus does not replay, so a bar opened after discovery must be seeded from the catalog snapshot");
+                         "the bus does not replay, so a bar opened after discovery must be seeded from the catalog snapshot");
         }
         finally {
             PiAiImplementation.modelCatalog().publish(before);
@@ -258,7 +258,7 @@ class PiAiImplementationTest {
 
             AvailableModelsEvent event = received.poll(10, TimeUnit.SECONDS);
             assertEquals(List.of("bus-p/alpha", "bus-p/beta"), event == null ? null : event.models(),
-                    "discovery must publish the list as an AvailableModelsEvent on the pi type's property bus");
+                         "discovery must publish the list as an AvailableModelsEvent on the pi type's property bus");
         }
         finally {
             AiTypePropertyBus.getInstance().removeListener(AiTypeEnum.PI, busListener);
@@ -323,7 +323,7 @@ class PiAiImplementationTest {
         assertEquals("openrouter/anthropic/claude", settings.model());
         assertEquals("high", settings.thinkingLevel());
         assertEquals(2, host.updateCalls,
-                "the listener must persist each user choice through createInfoBarExtension's host, without onStarted()");
+                     "the listener must persist each user choice through createInfoBarExtension's host, without onStarted()");
         assertEquals(settings, host.lastUpdatedSettings);
     }
 
@@ -369,12 +369,12 @@ class PiAiImplementationTest {
             AtomicReference<AiInfoBarExtension> barRef = new AtomicReference<>();
             AiSession session = newSession("pi-bar-" + UUID.randomUUID(), settings);
             PiAiImplementation impl = implFor(session, e -> {
-                if (e instanceof AiProcessImplEvent implEvent && barRef.get() instanceof PiAiInfoBarExtension live) {
-                    SwingUtilities.invokeLater(() -> live.onAiProcessImplEvent(implEvent));
-                }
-                allEvents.add(e);
-                pendingEvents.add(e);
-            });
+                                          if (e instanceof AiProcessImplEvent implEvent && barRef.get() instanceof PiAiInfoBarExtension live) {
+                                              SwingUtilities.invokeLater(() -> live.onAiProcessImplEvent(implEvent));
+                                          }
+                                          allEvents.add(e);
+                                          pendingEvents.add(e);
+                                      });
             manager = impl.delegate();
             manager.report(new PiSessionModelsEvent(List.of("p1/m1", "p2/m2", "p3/m3", "openrouter/anthropic/claude")));
             manager.report(new PiAvailableThinkingLevelsEvent(List.of("low", "medium", "high")));
@@ -383,7 +383,7 @@ class PiAiImplementationTest {
             manager.setExecutablePathForTests("/bin/pi");
             if (piSpawned) {
                 fakePi = PiPersistentSession.launch(List.of("sh", "-c", script), null, line -> {
-                }, piRequests::add);
+                                            }, piRequests::add);
                 manager.setRunningForTests(true);
                 manager.persistentSession = fakePi;
             }
@@ -447,12 +447,12 @@ class PiAiImplementationTest {
             assertEquals(List.of("p3/m3|low"), h.host.settingsAtUpdate);
             assertEquals("p3/m3", h.settings.model());
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(h.allEvents),
-                    "a rejected change is an INFO only: no READY/FAILED/EXITED closer, no BUSY");
+                         "a rejected change is an INFO only: no READY/FAILED/EXITED closer, no BUSY");
             StatusEvent info = h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow();
             assertEquals("pi did not change model p2/m2: model not found", info.text());
             assertEquals(new PiModelChangedEvent("p1/m1"), h.allEvents.stream()
-                    .filter(PiModelChangedEvent.class::isInstance).findFirst().orElseThrow(),
-                    "the first model event after the rejection is the re-emit of the confirmed model");
+                         .filter(PiModelChangedEvent.class::isInstance).findFirst().orElseThrow(),
+                         "the first model event after the rejection is the re-emit of the confirmed model");
         }
     }
 
@@ -470,11 +470,11 @@ class PiAiImplementationTest {
             assertEquals(List.of("p1/m1|medium"), h.host.settingsAtUpdate);
             assertEquals("medium", h.settings.thinkingLevel());
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(h.allEvents),
-                    "a rejected change is an INFO only: no READY/FAILED/EXITED closer, no BUSY");
+                         "a rejected change is an INFO only: no READY/FAILED/EXITED closer, no BUSY");
             StatusEvent info = h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow();
             assertEquals("pi did not change thinking level high: model not found", info.text());
             assertEquals(new PiThinkingLevelChangedEvent("low"), h.allEvents.stream()
-                    .filter(PiThinkingLevelChangedEvent.class::isInstance).findFirst().orElseThrow());
+                         .filter(PiThinkingLevelChangedEvent.class::isInstance).findFirst().orElseThrow());
         }
     }
 
@@ -539,7 +539,7 @@ class PiAiImplementationTest {
             assertEquals("high", h.settings.thinkingLevel());
             List<String> launch = h.manager.buildLaunchCommand("sid", "/ext");
             assertEquals("p2/m2", flagValue(launch, "--model"),
-                    "what the bar and the saved settings show must be what pi starts on");
+                         "what the bar and the saved settings show must be what pi starts on");
             assertEquals("high", flagValue(launch, "--thinking"));
         }
     }
@@ -578,14 +578,14 @@ class PiAiImplementationTest {
             h.awaitEvent(e -> e instanceof PiModelChangedEvent);
 
             assertEquals("p3/m3", h.modelCombo.getSelectedItem(),
-                    "A's late rejection must put the bar back on B, which pi confirmed meanwhile — not on the pre-pick p1/m1");
+                         "A's late rejection must put the bar back on B, which pi confirmed meanwhile — not on the pre-pick p1/m1");
             assertEquals(List.of(new PiModelChangedEvent("p3/m3"), new PiModelChangedEvent("p3/m3")), modelEvents(h.allEvents));
             assertEquals(1, h.host.updateCalls, "only B was ever confirmed");
             assertEquals(List.of("p3/m3|low"), h.host.settingsAtUpdate);
             assertEquals("p3/m3", h.settings.model());
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(h.allEvents));
             assertEquals("pi did not change model p2/m2: slow verdict",
-                    h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
+                         h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
         }
     }
 
@@ -596,7 +596,7 @@ class PiAiImplementationTest {
             h.pickModel("p3/m3");
             h.awaitEvent(e -> e instanceof PiModelChangedEvent);
             assertEquals("p1/m1", h.modelCombo.getSelectedItem(),
-                    "B was refused while A is still pending: the bar shows what pi has confirmed so far");
+                         "B was refused while A is still pending: the bar shows what pi has confirmed so far");
             assertEquals(0, h.host.updateCalls);
 
             h.awaitEvent(e -> e instanceof PiModelChangedEvent);
@@ -609,7 +609,7 @@ class PiAiImplementationTest {
             assertEquals("p2/m2", h.settings.model());
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(h.allEvents));
             assertEquals("pi did not change model p3/m3: fast verdict",
-                    h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
+                         h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
         }
     }
 
@@ -642,11 +642,11 @@ class PiAiImplementationTest {
             BarHarness.awaitEventThread();
 
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(h.allEvents),
-                    "one timeout, one INFO: the late answer must not run the failure or the success path again");
+                         "one timeout, one INFO: the late answer must not run the failure or the success path again");
             assertEquals("pi did not change model p2/m2: pi did not answer in time",
-                    h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
+                         h.allEvents.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast).findFirst().orElseThrow().text());
             assertFalse(modelEvents(h.allEvents).contains(new PiModelChangedEvent("p2/m2")),
-                    "the late success of a request the user was already told failed must not move the bar");
+                        "the late success of a request the user was already told failed must not move the bar");
             assertEquals("p1/m1", h.modelCombo.getSelectedItem());
             assertEquals(0, h.host.updateCalls, "nothing is persisted for a request that timed out");
             assertEquals("p1/m1", h.settings.model());
@@ -760,8 +760,8 @@ class PiAiImplementationTest {
             h.host.awaitUpdate();
 
             assertEquals(List.of(new PiModelChangedEvent("p1/m1"), new PiModelChangedEvent("p2/m2"), new PiModelChangedEvent("p3/m3")),
-                    modelEvents(h.allEvents),
-                    "A's timeout re-emits p1/m1, the get_state answer (sent while B was pending) reports p2/m2, then B's confirmation has the last word");
+                         modelEvents(h.allEvents),
+                         "A's timeout re-emits p1/m1, the get_state answer (sent while B was pending) reports p2/m2, then B's confirmation has the last word");
             assertEquals("p3/m3", h.modelCombo.getSelectedItem());
             assertEquals("p3/m3", flagValue(h.manager.buildLaunchCommand("sid", "/ext"), "--model"));
             assertEquals("p3/m3", h.settings.model());
@@ -854,8 +854,8 @@ class PiAiImplementationTest {
         clickCompact(bar);
 
         assertTrue(events.stream().anyMatch(e -> e instanceof StatusEvent se
-                                                 && se.type() == StatusEventTypeEnum.INFO && se.text().contains("Wait for pi to finish")),
-                "must refuse with an INFO notice while delegate().isRunning() is false");
+                && se.type() == StatusEventTypeEnum.INFO && se.text().contains("Wait for pi to finish")),
+                   "must refuse with an INFO notice while delegate().isRunning() is false");
     }
 
     // ---- compact()'s accept/reject paths, once past the running guard. ----
@@ -879,9 +879,9 @@ class PiAiImplementationTest {
             clickCompact(bar);
 
             awaitTrue(() -> events.stream().anyMatch(e -> e instanceof StatusEvent se
-                                                          && se.type() == StatusEventTypeEnum.READY), "the session to be released after pi accepts the compact");
+                    && se.type() == StatusEventTypeEnum.READY), "the session to be released after pi accepts the compact");
             assertEquals(List.of(StatusEventTypeEnum.BUSY, StatusEventTypeEnum.READY), statusTypes(events),
-                    "runWork must report exactly one BUSY and one READY");
+                         "runWork must report exactly one BUSY and one READY");
         }
         finally {
             fakeSession.close();
@@ -906,9 +906,9 @@ class PiAiImplementationTest {
             clickCompact(bar);
 
             awaitTrue(() -> events.stream().anyMatch(e -> e instanceof StatusEvent se && se.type() == StatusEventTypeEnum.READY),
-                    "nothing-to-compact must close with READY");
+                      "nothing-to-compact must close with READY");
             assertEquals(List.of(StatusEventTypeEnum.BUSY, StatusEventTypeEnum.READY), statusTypes(events),
-                    "runWork must report exactly one BUSY and one FAILED");
+                         "runWork must report exactly one BUSY and one FAILED");
         }
         finally {
             fakeSession.close();
@@ -929,7 +929,7 @@ class PiAiImplementationTest {
         try {
             clickCompact(impl.createInfoBarExtension(session, new FakeHost()));
             awaitTrue(() -> events.stream().anyMatch(e -> e instanceof StatusEvent se
-                                                          && se.type() == StatusEventTypeEnum.READY), "already-compacted must close with READY");
+                    && se.type() == StatusEventTypeEnum.READY), "already-compacted must close with READY");
             assertEquals(List.of(StatusEventTypeEnum.BUSY, StatusEventTypeEnum.READY), statusTypes(events));
         }
         finally {
@@ -960,7 +960,7 @@ class PiAiImplementationTest {
             Thread.sleep(300); // a wrongly sent second RPC would land within this window
 
             assertEquals(List.of(StatusEventTypeEnum.BUSY, StatusEventTypeEnum.INFO), statusTypes(events),
-                    "the second click must add one INFO and no second BUSY");
+                         "the second click must add one INFO and no second BUSY");
             StatusEvent info = events.stream().filter(StatusEvent.class::isInstance).map(StatusEvent.class::cast)
                     .filter(e -> e.type() == StatusEventTypeEnum.INFO).findFirst().orElseThrow();
             assertEquals("Compaction already in progress", info.text());
@@ -990,7 +990,7 @@ class PiAiImplementationTest {
             awaitTrue(() -> impl.delegate().isProcessing(), "the queued send to reach pi and start the turn");
             impl.interrupt(InterruptTypeEnum.Cancel);
             awaitTrue(() -> rpcLines(rpcLog).stream().anyMatch(l -> l.contains("\"abort\"")),
-                    "the abort RPC to reach pi");
+                      "the abort RPC to reach pi");
             // Non-vacuity: with the awaitingCancelResult clause gone, the remaining guard (isBusy && !workInFlight)
             // is false here, so only that clause can be what refuses the click.
             assertTrue(impl.delegate().isAwaitingCancelResult());
@@ -1001,9 +1001,9 @@ class PiAiImplementationTest {
             Thread.sleep(300); // a wrongly sent compact RPC would land within this window
 
             assertEquals(List.of(StatusEventTypeEnum.INFO), statusTypes(events),
-                    "compact while awaiting the cancel result must be a single INFO, no BUSY");
+                         "compact while awaiting the cancel result must be a single INFO, no BUSY");
             assertTrue(events.stream().anyMatch(e -> e instanceof StatusEvent se
-                                                     && se.text().contains("Wait for pi to finish before compacting")));
+                    && se.text().contains("Wait for pi to finish before compacting")));
             assertEquals(0, compactRpcCount(rpcLog), "the refused click must not send a compact RPC");
         }
         finally {

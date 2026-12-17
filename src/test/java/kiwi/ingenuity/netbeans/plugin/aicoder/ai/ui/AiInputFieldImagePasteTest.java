@@ -52,7 +52,7 @@ class AiInputFieldImagePasteTest {
 
     private static AiSession fakeSession() {
         return new AiSession("paste-test-session", "T", null, AiTypeEnum.CLAUDE, null, null,
-                Instant.now(), Instant.now());
+                             Instant.now(), Instant.now());
     }
 
     private static BufferedImage tinyImage() {
@@ -101,7 +101,7 @@ class AiInputFieldImagePasteTest {
         assertTrue(elapsedMs < 500, "pasteImageAsync blocked the caller for " + elapsedMs + " ms");
         assertTrue(started.await(2, TimeUnit.SECONDS), "background encode/write never started");
         assertEquals(Boolean.FALSE, workerWasOnEdt.get(),
-                "temp-file creation (and the encode/write around it) must not run on the EDT");
+                     "temp-file creation (and the encode/write around it) must not run on the EDT");
     }
 
     /**
@@ -143,7 +143,7 @@ class AiInputFieldImagePasteTest {
         assertEquals(Boolean.TRUE, insertedOnEdt.get(), "insertAtCursor must run on the EDT");
         String text = onEdt(field::getText);
         assertTrue(text.contains("@tmp." + pngPath.getFileName()),
-                "expected the @tmp.<filename> marker in the field text, got: " + text);
+                   "expected the @tmp.<filename> marker in the field text, got: " + text);
     }
 
     /**

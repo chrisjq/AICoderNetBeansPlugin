@@ -7,23 +7,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.serialization.SessionPersistenceManager;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
  * SessionPersistenceManager.loadAll/save/delete each take a cross-process file lock with no timeout, so
- * SessionPickerOperations must never run them on the caller's thread (the EDT, in production) and must never
- * fail silently if the shared executor has been retired.
+ * SessionPickerOperations must never run them on the caller's thread (the EDT, in production) and must never fail
+ * silently if the shared executor has been retired.
  */
 class SessionPickerOperationsTest {
 
@@ -40,13 +44,13 @@ class SessionPickerOperationsTest {
 
     private static AiSession newSession(String id) {
         return new AiSession(id, id, null, AiTypeEnum.CLAUDE, null,
-                new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSessionSettings(),
-                Instant.now(), Instant.now());
+                             new ClaudeSessionSettings(),
+                             Instant.now(), Instant.now());
     }
 
     /**
-     * Stands in for the real file-backed manager: an in-memory list a delete actually removes from, so a
-     * later loadAll reflects it — the same contract the real one has, without touching disk.
+     * Stands in for the real file-backed manager: an in-memory list a delete actually removes from, so a later loadAll
+     * reflects it — the same contract the real one has, without touching disk.
      */
     private static class RecordingManager extends SessionPersistenceManager {
 
@@ -114,9 +118,9 @@ class SessionPickerOperationsTest {
 
         assertEquals(1, manager.loadCalledOn.size());
         assertFalse(manager.loadCalledOn.get(0) == edtThread[0],
-                "loadAll must not run on the EDT thread that requested it");
+                    "loadAll must not run on the EDT thread that requested it");
         assertFalse(manager.loadCalledOn.get(0).getName().startsWith("AWT-EventQueue"),
-                "loadAll must not run on the EDT");
+                    "loadAll must not run on the EDT");
     }
 
     @Test
@@ -139,8 +143,8 @@ class SessionPickerOperationsTest {
 
         CompletableFuture<List<AiSession>> future = operations.loadAll();
 
-        ExecutionException failure = org.junit.jupiter.api.Assertions.assertThrows(ExecutionException.class,
-                () -> future.get(WAIT_SECONDS, TimeUnit.SECONDS));
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                                                  () -> future.get(WAIT_SECONDS, TimeUnit.SECONDS));
         assertEquals("locked", failure.getCause().getMessage());
     }
 
@@ -154,7 +158,7 @@ class SessionPickerOperationsTest {
         CompletableFuture<List<AiSession>> future = operations.loadAll();
 
         assertTrue(future.isCompletedExceptionally(),
-                "a retired executor must fail the load visibly, not hang or silently return nothing");
+                   "a retired executor must fail the load visibly, not hang or silently return nothing");
         assertEquals(0, manager.loadCalledOn.size(), "the manager must never have been called at all");
     }
 
@@ -173,9 +177,9 @@ class SessionPickerOperationsTest {
 
         assertEquals(1, manager.deleteCalledOn.size());
         assertFalse(manager.deleteCalledOn.get(0) == edtThread[0],
-                "delete must not run on the EDT thread that requested it");
+                    "delete must not run on the EDT thread that requested it");
         assertFalse(manager.deleteCalledOn.get(0).getName().startsWith("AWT-EventQueue"),
-                "delete must not run on the EDT");
+                    "delete must not run on the EDT");
     }
 
     @Test
@@ -208,9 +212,9 @@ class SessionPickerOperationsTest {
     }
 
     /**
-     * Review finding: a RuntimeException (not just IOException) from manager.delete used to escape the loop
-     * before allOf(...).whenComplete was installed, so the future never completed and the picker stayed
-     * disabled forever. This must complete within the bounded wait, not hang.
+     * A RuntimeException (not just IOException) from manager.delete used to escape the loop before
+     * allOf(...).whenComplete was installed, so the future never completed and the picker stayed disabled forever. This
+     * must complete within the bounded wait, not hang.
      */
     @Test
     void deleteAllCompletesRatherThanHangingWhenDeleteThrowsARuntimeException() throws Exception {
@@ -223,7 +227,7 @@ class SessionPickerOperationsTest {
         List<String> failed = operations.deleteAll(List.of(ok, bad)).get(WAIT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(List.of(bad.name()), failed,
-                "a RuntimeException from delete must be reported as a failed session, not left unhandled");
+                     "a RuntimeException from delete must be reported as a failed session, not left unhandled");
     }
 
     @Test
@@ -239,7 +243,7 @@ class SessionPickerOperationsTest {
 
         assertEquals(List.of(), future.get(WAIT_SECONDS, TimeUnit.SECONDS));
         assertEquals(0, manager.deleteCalledOn.size(),
-                "a session an open tab is deleting must not also be deleted directly here");
+                     "a session an open tab is deleting must not also be deleted directly here");
     }
 
     @Test
@@ -252,7 +256,7 @@ class SessionPickerOperationsTest {
         CompletableFuture<List<String>> future = operations.deleteAll(List.of(newSession("s1")));
 
         assertTrue(future.isCompletedExceptionally(),
-                "a retired executor must fail the delete visibly, not hang or silently do nothing");
+                   "a retired executor must fail the delete visibly, not hang or silently do nothing");
         assertEquals(0, manager.deleteCalledOn.size());
     }
 
@@ -271,9 +275,9 @@ class SessionPickerOperationsTest {
 
         assertEquals(1, manager.saveCalledOn.size());
         assertFalse(manager.saveCalledOn.get(0) == edtThread[0],
-                "createAll must not run on the EDT thread that requested it");
+                    "createAll must not run on the EDT thread that requested it");
         assertFalse(manager.saveCalledOn.get(0).getName().startsWith("AWT-EventQueue"),
-                "createAll must not run on the EDT");
+                    "createAll must not run on the EDT");
     }
 
     @Test
@@ -286,14 +290,14 @@ class SessionPickerOperationsTest {
         CompletableFuture<List<AiSession>> future = operations.createAll(List.of(newSession("s1")));
 
         assertTrue(future.isCompletedExceptionally(),
-                "a retired executor must fail the create visibly, not hang or silently do nothing");
+                   "a retired executor must fail the create visibly, not hang or silently do nothing");
         assertEquals(0, manager.saveCalledOn.size());
     }
 
     @Test
     void shutdownExecutorCompletesQueuedWorkThenReleasesWorkerThreads() throws Exception {
-        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicBoolean completed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicBoolean completed = new AtomicBoolean(false);
         SessionPickerOperations.executor().execute(() -> {
             started.countDown();
             try {

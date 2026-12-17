@@ -109,7 +109,7 @@ class GrokCreateSettingsPanelTest {
             awaitItems(combo, published);
 
             assertTrue(itemsOf(combo).containsAll(published),
-                    "a published catalog list must reach a panel of that AI type, but the combo held " + itemsOf(combo));
+                       "a published catalog list must reach a panel of that AI type, but the combo held " + itemsOf(combo));
         }
         finally {
             panel.dispose();

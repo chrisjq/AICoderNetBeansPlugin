@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Mirrors {@code GrokCreateSettingsPanelTest}. Also covers the review finding shared with
- * {@code GithubCopilotAiSettingsTabTest}: {@code applyTo()} must never persist a reasoning effort the
- * currently selected model does not support, even if the combo's own selection were somehow stale.
+ * {@code GithubCopilotAiSettingsTabTest}: {@code applyTo()} must never persist a reasoning effort the currently
+ * selected model does not support, even if the combo's own selection were somehow stale.
  */
 class GithubCopilotCreateSettingsPanelTest {
 
@@ -88,7 +88,7 @@ class GithubCopilotCreateSettingsPanelTest {
         panel.applyTo(result);
 
         assertNull(result.reasoningEffort(),
-                "applyTo() must never persist a reasoning effort the currently selected model does not support");
+                   "applyTo() must never persist a reasoning effort the currently selected model does not support");
     }
 
     @Test
@@ -122,14 +122,14 @@ class GithubCopilotCreateSettingsPanelTest {
         AtomicReference<Object> collapsed = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> collapsed.set(combo.getSelectedItem()));
         assertEquals(BlankSafeComboRenderer.DEFAULT_OPTION, collapsed.get(),
-                "the repopulated combo must collapse the no-longer-supported selection to the first entry; "
-                + "a stale selectedItemReminder must not survive");
+                     "the repopulated combo must collapse the no-longer-supported selection to the first entry; "
+                     + "a stale selectedItemReminder must not survive");
 
         GithubCopilotSessionSettings result = new GithubCopilotSessionSettings();
         panel.applyTo(result);
 
         assertNull(result.reasoningEffort(),
-                "applyTo() must never persist a reasoning effort the currently selected model does not support");
+                   "applyTo() must never persist a reasoning effort the currently selected model does not support");
     }
 
     @Test
