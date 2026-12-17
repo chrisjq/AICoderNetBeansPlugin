@@ -9,9 +9,19 @@ import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PiExtensionFilesTest {
+
+    @TempDir
+    Path root;
+
+    @BeforeEach
+    void setUp() {
+        PiExtensionFiles.setTestRoot(root);
+    }
 
     private String sessionA;
     private String sessionB;
@@ -24,6 +34,7 @@ class PiExtensionFilesTest {
         if (sessionB != null) {
             PiExtensionFiles.delete(sessionB);
         }
+        PiExtensionFiles.setTestRoot(null);
     }
 
     private static Path plant(String sessionId) throws IOException {

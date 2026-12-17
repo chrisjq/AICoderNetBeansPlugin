@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 import org.openide.filesystems.LocalFileSystem;
@@ -42,6 +43,9 @@ import org.openide.util.Lookup;
 import org.openide.util.lookup.Lookups;
 
 class ExternalToolRegistryTest {
+
+    @TempDir
+    Path tempDir;
 
     @Test
     void inactiveWhenSwitchOffDoesNotScan() throws Exception {
@@ -149,9 +153,10 @@ class ExternalToolRegistryTest {
 
     @Test
     void diskBackedHandlerInstanceIsIgnored() throws Exception {
-        Path tempDir = Files.createTempDirectory("external-mcp-root");
+        Path testRoot = tempDir.resolve("external-mcp-root");
+        Files.createDirectories(testRoot);
         LocalFileSystem lfs = new LocalFileSystem();
-        lfs.setRootDirectory(tempDir.toFile());
+        lfs.setRootDirectory(testRoot.toFile());
         FileObject root = FileUtil.createFolder(lfs.getRoot(), ExternalToolRegistry.ROOT_PATH);
         writeRegistration(root, "notes", ValidHandler.class.getName(), null);
 
@@ -186,7 +191,7 @@ class ExternalToolRegistryTest {
         FileObject root = FileUtil.createFolder(FileUtil.createMemoryFileSystem().getRoot(), ExternalToolRegistry.ROOT_PATH);
         writeRegistration(root, "notes", ValidHandler.class.getName(), null);
 
-        URL wrongLocation = Files.createTempDirectory("other-root").toUri().toURL();
+        URL wrongLocation = tempDir.resolve("other-root").toUri().toURL();
         ExternalToolRegistry registry = new ExternalToolRegistry(() -> true, () -> true, () -> root, Collections::emptySet,
                                                                  type -> new FakeModuleInfo(),
                                                                  ExternalToolRegistryTest.class::getClassLoader,
@@ -264,8 +269,8 @@ class ExternalToolRegistryTest {
         }
     }
 
-    private static Path createHandlerJar() throws IOException {
-        Path jar = Files.createTempFile("external-mcp-handler", ".jar");
+    private Path createHandlerJar() throws IOException {
+        Path jar = tempDir.resolve("external-mcp-handler-" + Long.toHexString(System.nanoTime()) + ".jar");
         String handlerPath = MoreHandler.class.getName().replace('.', '/');
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
             for (String suffix : List.of(".class", ".tools.json")) {
@@ -292,7 +297,7 @@ class ExternalToolRegistryTest {
 
     @Test
     void jarHashUsesCachedValueForSameJar() throws Exception {
-        Path jar = Files.createTempFile("external-mcp-handler", ".jar");
+        Path jar = tempDir.resolve("external-mcp-handler-" + Long.toHexString(System.nanoTime()) + ".jar");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
             out.putNextEntry(new JarEntry("META-INF/MANIFEST.MF"));
             out.write("Manifest-Version: 1.0\n\n".getBytes(StandardCharsets.UTF_8));
@@ -522,7 +527,7 @@ class ExternalToolRegistryTest {
     @Test
     void handlerRefusedWhenJarHashChanged() throws Exception {
         FileObject root = FileUtil.createMemoryFileSystem().getRoot();
-        Path jar = Files.createTempFile("external-handler", ".jar");
+        Path jar = tempDir.resolve("external-handler-" + Long.toHexString(System.nanoTime()) + ".jar");
         Files.writeString(jar, "first");
         AtomicReference<ExternalToolApprovals> approvals = new AtomicReference<>(ExternalToolApprovals.EMPTY);
         ExternalToolRegistry registry = testRegistry(() -> root, type -> new FakeModuleInfo(),

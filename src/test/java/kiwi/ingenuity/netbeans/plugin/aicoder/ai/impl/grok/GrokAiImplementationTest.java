@@ -33,14 +33,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Covers {@code GrokAiImplementation}'s session-lifecycle glue around the ACP-based
- * {@code GrokAiProcessManager}: model/reasoning-effort scoping (session-scoped changes never touch the global
- * default — {@link GrokPluginSettings}), {@code isStoredSessionValid}/{@code resumeSession} always trusting
- * the stored ACP session id (ACP's {@code session/load} falls back to {@code session/new} itself, so a stale
- * id never blocks the user — mirroring {@code OpenCodeAiImplementation}, not the old CLI's create-vs-resume
- * problem this test used to guard), the effective-reasoning-effort precedence (session wins over the global
- * default), and the callback path that clears a session-sourced effort the agent rejected — both in-memory
- * and in the persisted {@link GrokSessionSettings}.
+ * Covers {@code GrokAiImplementation}'s session-lifecycle glue around the ACP-based {@code GrokAiProcessManager}:
+ * model/reasoning-effort scoping (session-scoped changes never touch the global default —
+ * {@link GrokPluginSettings}), {@code isStoredSessionValid}/{@code resumeSession} always trusting the stored ACP
+ * session id (ACP's {@code session/load} falls back to {@code session/new} itself, so a stale id never blocks the user
+ * — mirroring {@code OpenCodeAiImplementation}, not the old CLI's create-vs-resume problem this test used to guard),
+ * the effective-reasoning-effort precedence (session wins over the global default), and the callback path that clears a
+ * session-sourced effort the agent rejected — both in-memory and in the persisted {@link GrokSessionSettings}.
  */
 class GrokAiImplementationTest {
 
@@ -94,10 +93,12 @@ class GrokAiImplementationTest {
     void redirectUserHome() {
         originalUserHome = System.getProperty("user.home");
         System.setProperty("user.home", tempHome.toString());
+        GrokAiImplementation.discoveryDisabledForTests = true;
     }
 
     @AfterEach
     void restoreUserHome() {
+        GrokAiImplementation.discoveryDisabledForTests = false;
         System.setProperty("user.home", originalUserHome);
     }
 
@@ -129,7 +130,7 @@ class GrokAiImplementationTest {
         impl.setModel("grok-3");
 
         assertEquals(globalBefore, GrokPluginSettings.getModel(),
-                "setModel must NOT write the global plugin default");
+                     "setModel must NOT write the global plugin default");
     }
 
     // ---- afterStart(): effective reasoning effort (session wins over global default) ----
@@ -143,7 +144,7 @@ class GrokAiImplementationTest {
         impl.afterStart();
 
         assertEquals("high", impl.delegate().reasoningEffort,
-                "the session's own reasoning effort must win over any global default");
+                     "the session's own reasoning effort must win over any global default");
         assertTrue(impl.delegate().reasoningEffortFromSession);
     }
 
@@ -182,15 +183,15 @@ class GrokAiImplementationTest {
         impl.delegate().applyInitialConfigOptionsIfNeeded();
 
         assertNull(settings.reasoningEffort(),
-                "a stored-unsupported value must end up null in the persisted session settings, not just the "
-                + "in-memory field");
+                   "a stored-unsupported value must end up null in the persisted session settings, not just the "
+                   + "in-memory field");
         assertEquals(settings, updated.get(), "the cleared settings must actually be persisted through the host");
     }
 
     /**
-     * Builds a {@code configOptions} snapshot shaped like {@code session/new}'s response: a {@code model}
-     * option whose current value already matches {@code model} (so the model branch never needs to send
-     * anything), and a {@code reasoning_effort} option offering exactly {@code availableEfforts}.
+     * Builds a {@code configOptions} snapshot shaped like {@code session/new}'s response: a {@code model} option whose
+     * current value already matches {@code model} (so the model branch never needs to send anything), and a
+     * {@code reasoning_effort} option offering exactly {@code availableEfforts}.
      */
     private static com.google.gson.JsonArray fakeConfigOptions(String model, String... availableEfforts) {
         com.google.gson.JsonArray options = new com.google.gson.JsonArray();
@@ -239,8 +240,8 @@ class GrokAiImplementationTest {
             impl.clearInvalidPersistedReasoningEffort();
 
             assertEquals("xhigh", GrokPluginSettings.getReasoningEffort(),
-                    "with no session-level override, the global default must be left completely untouched — "
-                    + "this callback only ever fires for the session-sourced case in the first place");
+                         "with no session-level override, the global default must be left completely untouched — "
+                         + "this callback only ever fires for the session-sourced case in the first place");
         }
         finally {
             GrokPluginSettings.setReasoningEffort(globalBefore);
@@ -269,7 +270,7 @@ class GrokAiImplementationTest {
 
             assertNull(settings.reasoningEffort(), "the session's own unsupported value must be cleared");
             assertEquals("medium", GrokPluginSettings.getReasoningEffort(),
-                    "the global default must be left completely untouched, even though it is also set");
+                         "the global default must be left completely untouched, even though it is also set");
         }
         finally {
             GrokPluginSettings.setReasoningEffort(globalBefore);
@@ -319,9 +320,9 @@ class GrokAiImplementationTest {
     }
 
     /**
-     * Keeps the real config-operation queue but answers the agent itself: the {@code model} response is held
-     * until the test releases it, and a {@code reasoning_effort} request updates the agent's current effort
-     * the way a real agent's response would.
+     * Keeps the real config-operation queue but answers the agent itself: the {@code model} response is held until the
+     * test releases it, and a {@code reasoning_effort} request updates the agent's current effort the way a real
+     * agent's response would.
      */
     private static final class QueueManager extends GrokAiProcessManager {
 
@@ -367,8 +368,7 @@ class GrokAiImplementationTest {
         }
 
         /**
-         * When set, a {@code reasoning_effort} request is answered only once this completes, like a slow
-         * agent.
+         * When set, a {@code reasoning_effort} request is answered only once this completes, like a slow agent.
          */
         volatile CompletableFuture<Void> effortGate;
 
@@ -459,8 +459,8 @@ class GrokAiImplementationTest {
         implWith(manager, session).setModel("grok-4.6");
 
         assertEquals(List.of("grok-4.6"), manager.modelChanges,
-                "a model change on a running session goes through the manager's config-operation queue, which "
-                + "re-checks the effort once the switch is confirmed");
+                     "a model change on a running session goes through the manager's config-operation queue, which "
+                     + "re-checks the effort once the switch is confirmed");
         assertTrue(manager.configCalls.isEmpty(), "and is never sent around that queue: " + manager.configCalls);
     }
 
@@ -502,17 +502,17 @@ class GrokAiImplementationTest {
 
         // While the model request is unanswered the stale options must not be used to discard the effort.
         assertFalse(cleared.await(300, TimeUnit.MILLISECONDS),
-                "the effort was judged against the previous model's options while the model change was in flight");
+                    "the effort was judged against the previous model's options while the model change was in flight");
         manager.heldModelResponse.complete(optionsFor("grok-4.6", "low", "low", "high", "xhigh"));
         manager.awaitConfigOperationsForTesting();
 
         assertEquals(List.of("model=grok-4.6", "reasoning_effort=xhigh"), manager.configCalls,
-                "model first, then the effort the new model supports, each sent once");
+                     "model first, then the effort the new model supports, each sent once");
         assertEquals("xhigh", manager.reasoningEffort);
         assertEquals("xhigh", settings.reasoningEffort(), "the persisted session override must survive");
         assertEquals(1, cleared.getCount(), "nothing may have been cleared");
         assertFalse(manager.events.stream().anyMatch(e -> e instanceof StatusEvent se && se.text().contains("not available")),
-                "the user must not be told xhigh is unavailable: " + manager.events);
+                    "the user must not be told xhigh is unavailable: " + manager.events);
     }
 
     // ---- the start-up apply runs on the same queue, so a pick made the moment the session is published is
@@ -526,13 +526,13 @@ class GrokAiImplementationTest {
         Thread startUp = new Thread(manager::applyInitialConfigOptionsOnQueue);
         startUp.start();
         assertTrue(waitFor(() -> manager.configCalls.contains("reasoning_effort=high"), 5000),
-                "the start-up apply must have sent its effort: " + manager.configCalls);
+                   "the start-up apply must have sent its effort: " + manager.configCalls);
 
         manager.configureReasoningEffort("low", true);
         manager.applyReasoningEffortToLiveSessionAsync();
 
         assertFalse(waitFor(() -> manager.configCalls.contains("reasoning_effort=low"), 300),
-                "the pick was sent while the start-up apply was still waiting for the agent: " + manager.configCalls);
+                    "the pick was sent while the start-up apply was still waiting for the agent: " + manager.configCalls);
         manager.effortGate.complete(null);
         startUp.join(10_000);
         manager.awaitConfigOperationsForTesting();
@@ -556,7 +556,7 @@ class GrokAiImplementationTest {
         manager.applyInitialConfigOptionsIfNeeded();
 
         assertEquals(List.of("model=grok-4.6", "reasoning_effort=xhigh"), manager.configCalls,
-                "xhigh is supported by the model that was just selected, so it is sent");
+                     "xhigh is supported by the model that was just selected, so it is sent");
         assertEquals("xhigh", manager.reasoningEffort);
         assertFalse(cleared.get(), "the effort must not be discarded on the strength of the pre-model options");
     }
@@ -574,13 +574,13 @@ class GrokAiImplementationTest {
         manager.changeModelOnLiveSessionAsync("grok-4.6");
         manager.applyReasoningEffortToLiveSessionAsync();
         assertTrue(waitFor(() -> manager.configCalls.contains("model=grok-4.6"), 5000),
-                "the model request is in flight, the effort task queued behind it");
+                   "the model request is in flight, the effort task queued behind it");
         manager.token = "session-2";
         manager.heldModelResponse.complete(optionsFor("grok-4.6", "low", "low", "high", "xhigh"));
         manager.awaitConfigOperationsForTesting();
 
         assertEquals(List.of("model=grok-4.6"), manager.configCalls,
-                "nothing queued for the old session may be sent on the new one");
+                     "nothing queued for the old session may be sent on the new one");
         assertEquals("xhigh", manager.reasoningEffort);
         assertFalse(cleared.get());
     }
@@ -650,16 +650,16 @@ class GrokAiImplementationTest {
         manager.awaitConfigOperationsForTesting();
 
         assertEquals("xhigh", manager.reasoningEffort,
-                "the agent is still on the old model, so its options say nothing about the model the user picked");
+                     "the agent is still on the old model, so its options say nothing about the model the user picked");
         assertEquals("xhigh", settings.reasoningEffort());
         assertEquals(List.of("model=grok-4.6"), manager.configCalls, "no effort is sent on the strength of the old options");
         assertTrue(manager.events.stream().anyMatch(e -> e instanceof StatusEvent se && se.text().contains("rejected by Grok for model")),
-                "the user is told the model change failed: " + manager.events);
+                   "the user is told the model change failed: " + manager.events);
     }
 
     /**
-     * A {@code configOptions} snapshot whose {@code reasoning_effort} option is currently {@code current} and
-     * offers exactly {@code available}.
+     * A {@code configOptions} snapshot whose {@code reasoning_effort} option is currently {@code current} and offers
+     * exactly {@code available}.
      */
     private static com.google.gson.JsonArray effortOptions(String current, String... available) {
         return optionsFor("grok-4.6", current, available);
@@ -715,7 +715,7 @@ class GrokAiImplementationTest {
         assertNull(manager.reasoningEffort, "a session-sourced unsupported value is cleared");
         assertTrue(cleared.get(), "so the persisted setting is cleared too");
         assertTrue(manager.events.stream().anyMatch(e -> e instanceof StatusEvent se && se.text().contains("not available")),
-                "the user is told once: " + manager.events);
+                   "the user is told once: " + manager.events);
     }
 
     @Test
@@ -751,7 +751,7 @@ class GrokAiImplementationTest {
     @Test
     void modelCatalogPublishUpdatesTheOpenBarsModelComboThroughAvailableModelsEvent() throws Exception {
         kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.ui.GrokAiInfoBarExtension bar
-                                                                                      = new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.ui.GrokAiInfoBarExtension();
+                = new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.grok.ui.GrokAiInfoBarExtension();
         CountDownLatch delivered = new CountDownLatch(1);
         kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.AiPropertyListener listener = event -> {
             // Mirrors AiTopComponent's own bus-listener forwarding: the bus dispatches off the EDT.
@@ -759,7 +759,7 @@ class GrokAiImplementationTest {
             delivered.countDown();
         };
         kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypePropertyBus bus
-                                                                    = kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypePropertyBus.getInstance();
+                = kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypePropertyBus.getInstance();
         // AiModelCatalog.publish retains whatever it's given as the new cached snapshot indefinitely (there is
         // no per-test scope), so a later test's createInfoBarExtension replay — or a later bar in the same
         // JVM — would otherwise see this synthetic list. Restore the prior snapshot in finally.
@@ -770,7 +770,7 @@ class GrokAiImplementationTest {
             GrokAiImplementation.modelCatalog().publish(discovered);
 
             assertTrue(delivered.await(5, TimeUnit.SECONDS),
-                    "the type-wide property bus must deliver the discovered list to every open Grok bar");
+                       "the type-wide property bus must deliver the discovered list to every open Grok bar");
             javax.swing.SwingUtilities.invokeAndWait(() -> {
             });
 
@@ -780,7 +780,7 @@ class GrokAiImplementationTest {
                 items.add(modelCombo.getItemAt(i));
             }
             assertEquals(discovered, items,
-                    "publishing through the catalog — the only channel now — must repopulate the model combo");
+                         "publishing through the catalog — the only channel now — must repopulate the model combo");
         }
         finally {
             bus.removeListener(AiTypeEnum.GROK, listener);

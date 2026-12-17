@@ -89,8 +89,12 @@ class ProjectPathUtilTest {
 
         String result = ProjectPathUtil.shortPath(file, List.of(project));
 
-        assertEquals(file, result,
-                     "a plain startsWith would report MyProject/-old/notes.md — a path that does not exist");
+        // The temp dir may be long enough to trigger the path-shortening truncation, so the exact-equality
+        // check is replaced by the two properties the test actually cares about: the sibling is never
+        // reported as sitting inside the project, and its own name is preserved when it is kept verbatim.
+        assertFalse(result.contains("MyProject" + File.separator + "-old"),
+                    "a plain startsWith would report MyProject/-old/notes.md — a path that does not exist");
+        assertTrue(result.endsWith("MyProject-old" + File.separator + "notes.md"));
     }
 
     // ---- null / blank passthrough ----

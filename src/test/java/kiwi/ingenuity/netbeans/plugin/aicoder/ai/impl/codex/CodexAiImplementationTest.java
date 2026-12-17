@@ -27,13 +27,25 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.AiInfoBarExtension;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.ui.BlankSafeComboRenderer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // Mirrors OpenCodeAiImplementationTest — same bug class: a session's chosen model
 // must reach settings.model() and be used at startup, not silently fall back to
 // the global default.
 class CodexAiImplementationTest {
+
+    @BeforeEach
+    void disableDiscovery() {
+        CodexAiImplementation.discoveryDisabledForTests = true;
+    }
+
+    @AfterEach
+    void restoreDiscovery() {
+        CodexAiImplementation.discoveryDisabledForTests = false;
+    }
 
     private static AiSession newSession(String id, CodexSessionSettings settings) {
         return new AiSession(id, "Test", null, AiTypeEnum.CODEX, null, settings, Instant.now(), Instant.now());

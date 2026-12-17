@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.session.PiPersistentSession;
@@ -18,16 +20,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Spec *Mail* (DURING_TURN): "the mail notice is sent as steer... pi delivers it once running tool calls
- * finish... so the interrupt hold built for Claude is not needed". Verifies {@code interrupt(Mail)} takes the {@code
+ * Spec *Mail* (DURING_TURN): "the mail notice is sent as steer... pi delivers it once running tool calls finish... so
+ * the interrupt hold built for Claude is not needed". Verifies {@code interrupt(Mail)} takes the {@code
  * steer} branch while a turn is running (captured via the fake process's stdin echoed to a file — see {@link
- * #capturedStdinFile}) and is a no-op while idle (the generic idle-delivery path calls {@code sendPrompt}
- * itself, not exercised here). Also pins the behavioural difference from Cancel: unlike {@code abort},
- * {@code steer} never ends the turn — {@code processing} must stay {@code true} afterward.
+ * #capturedStdinFile}) and is a no-op while idle (the generic idle-delivery path calls {@code sendPrompt} itself, not
+ * exercised here). Also pins the behavioural difference from Cancel: unlike {@code abort}, {@code steer} never ends the
+ * turn — {@code processing} must stay {@code true} afterward.
  */
 class PiMailDeliveryTest {
+
+    @TempDir
+    Path tempDir;
 
     private RecordingEventListener events;
     private TestablePiAiProcessManager manager;
@@ -47,15 +53,19 @@ class PiMailDeliveryTest {
     @BeforeEach
     void setup() throws IOException {
         events = new RecordingEventListener();
-        workDir = Files.createTempDirectory("pi-mail-test").toFile();
-        capturedStdinFile = Files.createTempFile("pi-mail-test-stdin", ".jsonl").toFile();
+        workDir = tempDir.toFile();
+        capturedStdinFile = Files.createFile(tempDir.resolve("pi-mail-test-stdin.jsonl")).toFile();
         manager = new TestablePiAiProcessManager(events, capturedStdinFile);
         manager.setupForTest();
     }
 
     @AfterEach
-    void teardown() {
+    void teardown() throws Exception {
+        PiPersistentSession session = manager.launchedSession;
         manager.stop();
+        if (session != null) {
+            assertTrue(session.process().waitFor(10, TimeUnit.SECONDS), "fake process must exit before temporary files are removed");
+        }
     }
 
     private String capturedStdin() throws IOException {
@@ -111,6 +121,7 @@ class PiMailDeliveryTest {
     static class TestablePiAiProcessManager extends PiAiProcessManager {
 
         private final File capturedStdinFile;
+        volatile PiPersistentSession launchedSession;
 
         TestablePiAiProcessManager(AiProcessEventListener listener, File capturedStdinFile) {
             super(listener);
@@ -133,8 +144,8 @@ class PiMailDeliveryTest {
             // Appends everything written to stdin to a file without ever echoing to stdout — avoids the spurious
             // future-completion race documented in PiAiProcessManagerStateTest's Testable subclass, while still
             // letting the test observe exactly which command frames were sent.
-            return PiPersistentSession.launch(
-                    List.of("sh", "-c", "cat >> '" + capturedStdinFile.getAbsolutePath() + "'"),
+            return launchedSession = PiPersistentSession.launch(
+                    List.of("sh", "-c", "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'"),
                     workDir, stdoutLine, stderrLine);
         }
     }

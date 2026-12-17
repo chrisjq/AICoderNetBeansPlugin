@@ -30,6 +30,11 @@ public class OpenCodeAiImplementation extends AiImplementation {
     private static final Logger LOG = Logger.getLogger(OpenCodeAiImplementation.class.getName());
     private static final AiModelCatalog modelCatalog = new AiModelCatalog(AiTypeEnum.OPENCODE);
 
+    /**
+     * Set by tests so that no real CLI is started.
+     */
+    public static volatile boolean discoveryDisabledForTests;
+
     public static AiModelCatalog modelCatalog() {
         return modelCatalog;
     }
@@ -41,6 +46,9 @@ public class OpenCodeAiImplementation extends AiImplementation {
      * when the first {@code session/new} response arrives.
      */
     public static void triggerModelDiscovery() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         // intentional no-op: models arrive via configOptions after session/new
     }
     private final OpenCodeAiProcessManager delegate;

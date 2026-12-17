@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * isOwnSessionConfigFile) but not stat the same file via GetFileInfo — exactly the half-implemented-rule failure that
  * motivated centralising the check into {@link McpHookServer#isFileAccessible}.
  */
-class GetFileInfoToolTest {
+class GetFileInfoToolTest extends IsolatedFoldersTest {
 
     private static ToolRequestArguments args(String filePath) {
         JsonObject o = new JsonObject();

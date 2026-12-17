@@ -35,11 +35,13 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessImplEvent;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,6 +49,16 @@ import org.junit.jupiter.api.Test;
  * session's chosen model must be used at startup rather than silently falling back to the global default.
  */
 class GithubCopilotAiImplementationTest {
+
+    @BeforeEach
+    void disableDiscovery() {
+        GithubCopilotAiImplementation.discoveryDisabledForTests = true;
+    }
+
+    @AfterEach
+    void restoreDiscovery() {
+        GithubCopilotAiImplementation.discoveryDisabledForTests = false;
+    }
 
     private static AiSession newSession(String id, GithubCopilotSessionSettings settings) {
         return new AiSession(id, "Test", null, AiTypeEnum.GitHubCoPilot, null, settings, Instant.now(), Instant.now());

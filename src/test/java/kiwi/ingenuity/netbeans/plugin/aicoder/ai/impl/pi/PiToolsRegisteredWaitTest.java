@@ -4,9 +4,11 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Live finding (Boss 2026-09-19): the extension registers pi's plugin tools inside {@code pi.on("session_start")},
@@ -46,6 +49,9 @@ class PiToolsRegisteredWaitTest {
     private File workDir;
     private File capturedStdinFile;
 
+    @TempDir
+    Path tempDir;
+
     private static void awaitTrue(BooleanSupplier cond, String desc) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 5000;
         while (!cond.getAsBoolean()) {
@@ -59,15 +65,19 @@ class PiToolsRegisteredWaitTest {
     @BeforeEach
     void setup() throws IOException {
         events = new RecordingEventListener();
-        workDir = Files.createTempDirectory("pi-tools-wait-test").toFile();
-        capturedStdinFile = Files.createTempFile("pi-tools-wait-test-stdin", ".jsonl").toFile();
+        workDir = tempDir.toFile();
+        capturedStdinFile = tempDir.resolve("pi-tools-wait-test-stdin.jsonl").toFile();
         manager = new TestablePiAiProcessManager(events, capturedStdinFile);
         manager.setupForTest();
     }
 
     @AfterEach
-    void teardown() {
+    void teardown() throws Exception {
+        PiPersistentSession session = manager.launchedSession;
         manager.stop();
+        if (session != null) {
+            assertTrue(session.process().waitFor(10, TimeUnit.SECONDS), "fake process must exit before temporary files are removed");
+        }
     }
 
     private String capturedStdin() throws IOException {
@@ -85,22 +95,26 @@ class PiToolsRegisteredWaitTest {
 
     @Test
     void firstPromptWaitsForTheReadySignalThenSends() throws Exception {
-        manager.toolsRegisteredWaitMillis = 5000;
-        manager.scriptOverride = "( sleep 0.3; printf '%s\\n' '" + REGISTERED_NOTIFY_LINE + "' ) &\n"
-                + "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
+        manager.toolsRegisteredWaitMillis = 30000;
+        Path started = tempDir.resolve("started");
+        Path release = tempDir.resolve("release");
+        manager.scriptOverride = "touch '" + started + "'\n"
+                + "while [ ! -f '" + release + "' ]; do sleep 0.02; done\n"
+                + "printf '%s\\n' '" + REGISTERED_NOTIFY_LINE + "'\n"
+                + "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
 
-        long start = System.currentTimeMillis();
         Thread sendThread = new Thread(() -> manager.sendPrompt("hello", workDir, List.of()));
         sendThread.start();
-
-        Thread.sleep(100); // well before the 300ms release and nowhere near the 5s bound
-        assertTrue(!stdinContains("hello"), "the prompt must not be sent before the ready signal arrives");
-
-        sendThread.join(5000);
-        long elapsed = System.currentTimeMillis() - start;
-        assertTrue(stdinContains("hello"), "the prompt must be sent once the ready signal arrives");
-        assertTrue(elapsed < 2000,
-                   "must be released by the signal (~300ms), not by waiting out the full bound: took " + elapsed + "ms");
+        try {
+            awaitTrue(() -> Files.exists(started), "fake process to start");
+            assertTrue(!stdinContains("hello"), "the prompt must not be sent before the ready signal arrives");
+        }
+        finally {
+            Files.createFile(release);
+            sendThread.join(10000);
+        }
+        assertTrue(!sendThread.isAlive(), "the ready signal must release the waiting sender");
+        awaitTrue(() -> stdinContains("hello"), "prompt written after the ready signal");
     }
 
     @Test
@@ -109,7 +123,7 @@ class PiToolsRegisteredWaitTest {
         // Emitted the instant the process starts, before it even reads a line — races ahead of sendPrompt's own
         // await() call, proving an already-counted-down latch never blocks regardless of arrival order.
         manager.scriptOverride = "printf '%s\\n' '" + REGISTERED_NOTIFY_LINE + "'\n"
-                + "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
+                + "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
 
         long start = System.currentTimeMillis();
         manager.sendPrompt("hello", workDir, List.of());
@@ -122,7 +136,7 @@ class PiToolsRegisteredWaitTest {
     @Test
     void timeoutProceedsAndStillSendsTheFirstPrompt() throws Exception {
         manager.toolsRegisteredWaitMillis = 300;
-        manager.scriptOverride = "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n"; // never notifies
+        manager.scriptOverride = "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n"; // never notifies
 
         long start = System.currentTimeMillis();
         manager.sendPrompt("hello", workDir, List.of());
@@ -138,7 +152,7 @@ class PiToolsRegisteredWaitTest {
     void failureNoticeReleasesTheWaitImmediatelyToo() throws Exception {
         manager.toolsRegisteredWaitMillis = 5000;
         manager.scriptOverride = "( sleep 0.3; printf '%s\\n' '" + UNAVAILABLE_NOTIFY_LINE + "' ) &\n"
-                + "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
+                + "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
 
         long start = System.currentTimeMillis();
         Thread sendThread = new Thread(() -> manager.sendPrompt("hello", workDir, List.of()));
@@ -159,7 +173,7 @@ class PiToolsRegisteredWaitTest {
         String unrelatedNotifyLine = "{\"type\":\"extension_ui_request\",\"method\":\"notify\","
                 + "\"message\":\"Something else entirely\"}";
         manager.scriptOverride = "printf '%s\\n' '" + unrelatedNotifyLine + "'\n"
-                + "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
+                + "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
 
         long start = System.currentTimeMillis();
         manager.sendPrompt("hello", workDir, List.of());
@@ -217,6 +231,7 @@ class PiToolsRegisteredWaitTest {
     static class TestablePiAiProcessManager extends PiAiProcessManager {
 
         private final File capturedStdinFile;
+        volatile PiPersistentSession launchedSession;
         String scriptOverride;
 
         TestablePiAiProcessManager(AiProcessEventListener listener, File capturedStdinFile) {
@@ -238,8 +253,8 @@ class PiToolsRegisteredWaitTest {
                                                               Consumer<String> stdoutLine, Consumer<String> stderrLine) throws IOException {
             String script = scriptOverride != null
                             ? scriptOverride
-                            : "cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
-            return PiPersistentSession.launch(List.of("sh", "-c", script), workDir, stdoutLine, stderrLine);
+                            : "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'\n";
+            return launchedSession = PiPersistentSession.launch(List.of("sh", "-c", script), workDir, stdoutLine, stderrLine);
         }
     }
 }

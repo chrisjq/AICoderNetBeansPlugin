@@ -90,6 +90,26 @@
 
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <!-- The tests need the test-home, test-tmp, test-data and test-config folders; running surefire:test alone after a clean fails unless this execution has created them. -->
+                    <execution>
+                        <phase>process-test-resources</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${project.build.directory}/test-home"/>
+                                <mkdir dir="${project.build.directory}/test-tmp"/>
+                                <mkdir dir="${project.build.directory}/test-data"/>
+                                <mkdir dir="${project.build.directory}/test-config"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.netbeans.utilities</groupId>
                 <artifactId>nbm-maven-plugin</artifactId>
                 <extensions>true</extensions>
@@ -135,6 +155,27 @@
                 <version>3.6.1</version>
                 <configuration>
                     <useModulePath>false</useModulePath>
+                    <argLine>-Duser.home="${project.build.directory}/test-home" -Djava.io.tmpdir="${project.build.directory}/test-tmp"</argLine>
+                    <!-- The redirected java.io.tmpdir sits inside the build directory, which is itself inside
+                         this git repository. Without a ceiling, git commands run against test temp dirs walk
+                         up and find the parent repository; the ceiling stops the search at target/. -->
+                    <environmentVariables>
+                        <GIT_CEILING_DIRECTORIES>${project.build.directory}</GIT_CEILING_DIRECTORIES>
+                        <HOME>${project.build.directory}/test-home</HOME>
+                        <USERPROFILE>${project.build.directory}/test-home</USERPROFILE>
+                        <APPDATA>${project.build.directory}/test-home</APPDATA>
+                        <LOCALAPPDATA>${project.build.directory}/test-home</LOCALAPPDATA>
+                        <XDG_CONFIG_HOME>${project.build.directory}/test-home</XDG_CONFIG_HOME>
+                        <XDG_DATA_HOME>${project.build.directory}/test-home</XDG_DATA_HOME>
+                        <XDG_CACHE_HOME>${project.build.directory}/test-home</XDG_CACHE_HOME>
+                        <TMPDIR>${project.build.directory}/test-tmp</TMPDIR>
+                        <TMP>${project.build.directory}/test-tmp</TMP>
+                        <TEMP>${project.build.directory}/test-tmp</TEMP>
+                    </environmentVariables>
+                    <systemPropertyVariables>
+                        <aicoder.data.dir>${project.build.directory}/test-data</aicoder.data.dir>
+                        <aicoder.config.dir>${project.build.directory}/test-config</aicoder.config.dir>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>

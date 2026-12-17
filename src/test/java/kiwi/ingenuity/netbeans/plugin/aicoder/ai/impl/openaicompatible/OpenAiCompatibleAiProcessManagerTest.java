@@ -1,5 +1,9 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -7,17 +11,33 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import javax.swing.JButton;
+import javax.swing.SwingUtilities;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.StatusEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.StatusEventTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.SystemNotificationEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.ToolUseEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.TurnCompleteEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.TurnEndReason;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatMessage;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatRole;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatToolCall;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.ChatRequestSpec;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.ClientResult;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.MappedError;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.context.CompactionStrategyEnum;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.events.OpenAiCompatibleContextUsageEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.keys.SecretStore;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.keys.SessionSecrets;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.settings.OpenAiCompatibleSessionSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.turn.ChatClient;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.turn.TurnContext;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.turn.TurnLoop;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.InterruptTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
@@ -27,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 class OpenAiCompatibleAiProcessManagerTest {
 
@@ -59,10 +80,23 @@ class OpenAiCompatibleAiProcessManagerTest {
     private final List<AiProcessEvent> events = new CopyOnWriteArrayList<>();
     private OpenAiCompatibleAiProcessManager manager;
 
+    /**
+     * Saved contexts of these tests go to a temporary folder, never to the user's plugin folder.
+     */
+    @TempDir
+    Path contextRoot;
+
+    /**
+     * JUnit deletes {@link #contextRoot} right after this method returns. stop() does not wait, so a turn or compaction
+     * still ending would write its context file into the folder during deletion. Wait for both to finish, then for the
+     * queued context writes.
+     */
     @AfterEach
-    void tearDown() {
+    void tearDown() throws InterruptedException {
         if (manager != null) {
             manager.stop();
+            awaitTrue(() -> !manager.isProcessing() && !manager.isCompacting(), "the manager's background work to end");
+            manager.awaitContextIo();
         }
     }
 
@@ -96,33 +130,17 @@ class OpenAiCompatibleAiProcessManagerTest {
                 (id, keySet) -> new SessionSecrets(id, NO_SECRETS, Runnable::run, keySet), LIMITS);
         AiSession session = new AiSession(sessionId, "OC", null, AiTypeEnum.OPENAI_COMPATIBLE,
                                           null, settings, Instant.now(), Instant.now());
-        created.setContextDirResolverForTest(id -> CONTEXT_ROOT.resolve(id));
+        created.setContextDirResolverForTest(id -> contextRoot.resolve(id));
         created.startWithoutMcpForTest(session);
         manager = created;
         return created;
-    }
-
-    /**
-     * Saved contexts of these tests go to a temporary folder, never to the user's plugin folder.
-     */
-    private static final java.nio.file.Path CONTEXT_ROOT = tempContextRoot();
-
-    private static java.nio.file.Path tempContextRoot() {
-        try {
-            java.nio.file.Path root = java.nio.file.Files.createTempDirectory("oc-pm-context");
-            root.toFile().deleteOnExit();
-            return root;
-        }
-        catch (java.io.IOException ex) {
-            throw new java.io.UncheckedIOException(ex);
-        }
     }
 
     private long count(Class<?> type) {
         return events.stream().filter(type::isInstance).count();
     }
 
-    private static void awaitTrue(java.util.function.BooleanSupplier condition, String what)
+    private static void awaitTrue(BooleanSupplier condition, String what)
             throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!condition.getAsBoolean()) {
@@ -195,24 +213,24 @@ class OpenAiCompatibleAiProcessManagerTest {
      * A client whose first reply asks for the tool "Slow"; later replies are prose.
      */
     private static ChatClient slowToolThenProse() {
-        java.util.concurrent.atomic.AtomicInteger sent = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger sent = new AtomicInteger();
         return (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation) -> {
             String text = sent.getAndIncrement() == 0 ? "" : "Done.";
-            List<kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatToolCall> calls = text.isEmpty()
-                                                                                      ? List.of(new kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatToolCall("s", "Slow", "{}"))
-                                                                                      : List.of();
+            List<ChatToolCall> calls = text.isEmpty()
+                                       ? List.of(new ChatToolCall("s", "Slow", "{}"))
+                                       : List.of();
             return CompletableFuture.completedFuture(new ClientResult(
-                    new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                    new AssembledReply(
                             text, calls, calls.isEmpty() ? "stop" : "tool_calls", null, null, true, true),
                     ClientResult.End.COMPLETE, null, false));
         };
     }
 
-    private static com.google.gson.JsonArray slowToolSchema() {
-        com.google.gson.JsonObject schema = new com.google.gson.JsonObject();
+    private static JsonArray slowToolSchema() {
+        JsonObject schema = new JsonObject();
         schema.addProperty("name", "Slow");
         schema.addProperty("description", "Blocks until released.");
-        com.google.gson.JsonArray tools = new com.google.gson.JsonArray();
+        JsonArray tools = new JsonArray();
         tools.add(schema);
         return tools;
     }
@@ -253,7 +271,7 @@ class OpenAiCompatibleAiProcessManagerTest {
             assertEquals(1, events.stream()
                          .filter(e -> e instanceof StatusEvent s && s.type() == StatusEventTypeEnum.STOPPED).count(),
                          "STOPPED exactly once, so the UI rejects the pending diff or question once");
-            assertTrue(events.stream().anyMatch(e -> e instanceof kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.ToolUseEvent t
+            assertTrue(events.stream().anyMatch(e -> e instanceof ToolUseEvent t
                     && "Slow".equals(t.toolName())), "a ToolUseEvent for the call");
         }
         finally {
@@ -295,7 +313,7 @@ class OpenAiCompatibleAiProcessManagerTest {
         ChatClient answering = (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation) -> {
             onTextDelta.accept("Hello.");
             return CompletableFuture.completedFuture(new ClientResult(
-                    new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                    new AssembledReply(
                             "Hello.", List.of(), "stop", null, null, true, true),
                     ClientResult.End.COMPLETE, null, false));
         };
@@ -315,7 +333,7 @@ class OpenAiCompatibleAiProcessManagerTest {
     private static ChatClient answering() {
         return (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation)
                 -> CompletableFuture.completedFuture(new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 "Hello.", List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false));
     }
@@ -376,19 +394,15 @@ class OpenAiCompatibleAiProcessManagerTest {
     @Test
     @Timeout(10)
     void afterTheNativeFailureLimitTheNextTurnSwitchesToSchemaWithAFreshContext() throws Exception {
-        List<kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.ChatRequestSpec> requests
-                = new CopyOnWriteArrayList<>();
+        List<ChatRequestSpec> requests = new CopyOnWriteArrayList<>();
         ChatClient client = (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation) -> {
             requests.add(request);
-            kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatMessage last
-                    = request.messages().get(request.messages().size() - 1);
-            boolean askForTool = request.tools() != null
-                    && last.role() == kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatRole.USER;
-            kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply reply = askForTool
-                                                                                                          ? new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
-                            "", List.of(new kiwi.ingenuity.netbeans.plugin.aicoder.ai.http.ChatToolCall(
-                                    "c", "Slow", "not json")), "tool_calls", null, null, true, true)
-                                                                                                          : new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+            ChatMessage last = request.messages().get(request.messages().size() - 1);
+            boolean askForTool = request.tools() != null && last.role() == ChatRole.USER;
+            AssembledReply reply = askForTool
+                                   ? new AssembledReply(
+                            "", List.of(new ChatToolCall("c", "Slow", "not json")), "tool_calls", null, null, true, true)
+                                   : new AssembledReply(
                             "Done.", List.of(), "stop", null, null, true, true);
             return CompletableFuture.completedFuture(new ClientResult(reply, ClientResult.End.COMPLETE, null, false));
         };
@@ -431,15 +445,14 @@ class OpenAiCompatibleAiProcessManagerTest {
                 && text.equals(s.text()));
     }
 
-    private static javax.swing.JButton compactButtonOf(
-            kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension bar) {
+    private static JButton compactButtonOf(OpenAiCompatibleInfoBarExtension bar) {
         return bar.createComponents().stream()
-                .filter(c -> c instanceof javax.swing.JButton b && b.getText().endsWith("Compact"))
-                .map(javax.swing.JButton.class::cast).findFirst().orElseThrow();
+                .filter(c -> c instanceof JButton b && b.getText().endsWith("Compact"))
+                .map(JButton.class::cast).findFirst().orElseThrow();
     }
 
     private static void flushEdt() throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
+        SwingUtilities.invokeAndWait(() -> {
         });
     }
 
@@ -448,10 +461,9 @@ class OpenAiCompatibleAiProcessManagerTest {
     void theCompactButtonIsGreyedWhileATurnRunsAndEnabledAfter() throws Exception {
         StalledClient stalled = new StalledClient();
         OpenAiCompatibleAiProcessManager pm = startedManager(stalled.client());
-        kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension bar
-                = new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension();
+        OpenAiCompatibleInfoBarExtension bar = new OpenAiCompatibleInfoBarExtension();
         pm.attachInfoBar(bar);
-        javax.swing.JButton compact = compactButtonOf(bar);
+        JButton compact = compactButtonOf(bar);
 
         pm.sendPrompt("hi", null, List.of());
         assertTrue(stalled.sent.await(5, TimeUnit.SECONDS));
@@ -479,7 +491,7 @@ class OpenAiCompatibleAiProcessManagerTest {
                     && (first.startsWith("Summarise the conversation") || first.startsWith("Update the summary"));
             if (!summaryRequest) {
                 return CompletableFuture.completedFuture(new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 "a".repeat(3000), List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false));
             }
@@ -492,7 +504,7 @@ class OpenAiCompatibleAiProcessManagerTest {
                     Thread.currentThread().interrupt();
                 }
                 return new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 VALID_SUMMARY, List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false);
             });
@@ -500,11 +512,9 @@ class OpenAiCompatibleAiProcessManagerTest {
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setBaseUrl("http://localhost:1");
         settings.setModel("model-x");
-        settings.setCompactionStrategy(
-                kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.context.CompactionStrategyEnum.SUMMARISE);
+        settings.setCompactionStrategy(CompactionStrategyEnum.SUMMARISE);
         OpenAiCompatibleAiProcessManager pm = startedManager(client, settings);
-        kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension bar
-                = new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.ui.OpenAiCompatibleInfoBarExtension();
+        OpenAiCompatibleInfoBarExtension bar = new OpenAiCompatibleInfoBarExtension();
         pm.attachInfoBar(bar);
         for (int turn = 1; turn <= 12; turn++) {
             int expected = turn;
@@ -529,9 +539,9 @@ class OpenAiCompatibleAiProcessManagerTest {
         String summary = pm.turnContextForTest().summary();
         assertTrue(summary != null && summary.contains("## Goal"), String.valueOf(summary));
         flushEdt();
-        javax.swing.JButton summaryButton = bar.createComponents().stream()
-                .filter(c -> c instanceof javax.swing.JButton b && b.getText().endsWith("Summary"))
-                .map(javax.swing.JButton.class::cast).findFirst().orElseThrow();
+        JButton summaryButton = bar.createComponents().stream()
+                .filter(c -> c instanceof JButton b && b.getText().endsWith("Summary"))
+                .map(JButton.class::cast).findFirst().orElseThrow();
         assertTrue(summaryButton.isEnabled(), "the Summary button shows the new summary");
     }
 
@@ -570,7 +580,7 @@ class OpenAiCompatibleAiProcessManagerTest {
         String longAnswer = "a".repeat(3000);
         ChatClient longAnswers = (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation)
                 -> CompletableFuture.completedFuture(new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 longAnswer, List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false));
         OpenAiCompatibleAiProcessManager pm = startedManager(longAnswers);
@@ -591,15 +601,15 @@ class OpenAiCompatibleAiProcessManagerTest {
     @Test
     @Timeout(10)
     void aStatedOverflowLimitIsStoredInTheSessionDecisions() throws Exception {
-        java.util.concurrent.atomic.AtomicInteger sent = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger sent = new AtomicInteger();
         ChatClient overflowOnce = (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation)
                 -> CompletableFuture.completedFuture(sent.getAndIncrement() == 0
                                                      ? new ClientResult(null, ClientResult.End.HTTP_ERROR,
-                                                                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.MappedError(
-                                                                                kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.MappedError.Kind.CONTEXT_OVERFLOW,
+                                                                        new MappedError(
+                                                                                MappedError.Kind.CONTEXT_OVERFLOW,
                                                                                 "too long", null, 4096), false)
                                                      : new ClientResult(
-                                new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                                new AssembledReply(
                                         "Short.", List.of(), "stop", null, null, true, true),
                                 ClientResult.End.COMPLETE, null, false));
         OpenAiCompatibleAiProcessManager pm = startedManager(overflowOnce);
@@ -615,18 +625,18 @@ class OpenAiCompatibleAiProcessManagerTest {
     void turnEndPublishesTheServerReportedContextUsage() throws Exception {
         ChatClient replyWithUsage = (request, flags, apiKey, headers, limits, handle, onTextDelta, debug, keySituation)
                 -> CompletableFuture.completedFuture(new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 "Done.", List.of(), "stop", 14_137, 75, true, true),
                         ClientResult.End.COMPLETE, null, false));
         OpenAiCompatibleAiProcessManager pm = startedManager(replyWithUsage);
 
         pm.sendPrompt("hi", null, List.of());
 
-        awaitTrue(() -> events.stream().anyMatch(e -> e instanceof kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.events.OpenAiCompatibleContextUsageEvent),
+        awaitTrue(() -> events.stream().anyMatch(e -> e instanceof OpenAiCompatibleContextUsageEvent),
                   "the context usage event");
-        kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.events.OpenAiCompatibleContextUsageEvent usage
-                = (kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.events.OpenAiCompatibleContextUsageEvent) events.stream().filter(kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.events.OpenAiCompatibleContextUsageEvent.class::isInstance)
-                        .reduce((first, second) -> second).orElseThrow();
+        OpenAiCompatibleContextUsageEvent usage = (OpenAiCompatibleContextUsageEvent) events.stream()
+                .filter(OpenAiCompatibleContextUsageEvent.class::isInstance)
+                .reduce((first, second) -> second).orElseThrow();
         assertEquals(14_212, usage.used());
     }
 
@@ -638,8 +648,7 @@ class OpenAiCompatibleAiProcessManagerTest {
         settings.setContextWindowOverride(12_000);
         settings.setSummariseThreshold(20_000);
 
-        kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.turn.TurnContext.Config config
-                = OpenAiCompatibleAiProcessManager.contextConfig(settings, "m");
+        TurnContext.Config config = OpenAiCompatibleAiProcessManager.contextConfig(settings, "m");
 
         assertEquals("LM_STUDIO", config.kindName());
         assertEquals(12_000, config.override());
@@ -651,8 +660,7 @@ class OpenAiCompatibleAiProcessManagerTest {
     @Timeout(10)
     void countsComeFromTheSessionOverridesElseTheDefaults() {
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
-        assertEquals(kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.turn.TurnLoop.Counts.defaults(),
-                     OpenAiCompatibleAiProcessManager.countsOf(settings));
+        assertEquals(TurnLoop.Counts.defaults(), OpenAiCompatibleAiProcessManager.countsOf(settings));
 
         settings.setMaxToolRounds(7);
 
@@ -674,7 +682,7 @@ class OpenAiCompatibleAiProcessManagerTest {
         assertEquals(null, pm.turnContextForTest().summary());
         assertEquals(0, pm.turnContextForTest().prunedCount());
         pm.awaitContextIo();
-        assertFalse(java.nio.file.Files.exists(CONTEXT_ROOT.resolve(pm.currentSessionIdForTest()).resolve(OpenAiCompatibleAiProcessManager.CONTEXT_FILE_NAME)),
+        assertFalse(Files.exists(contextRoot.resolve(pm.currentSessionIdForTest()).resolve(OpenAiCompatibleAiProcessManager.CONTEXT_FILE_NAME)),
                     "context file deleted");
         assertTrue(events.stream().anyMatch(e -> e instanceof StatusEvent s && s.type() == StatusEventTypeEnum.INFO
                 && "Context reset — the model no longer has the earlier conversation (the chat log above is kept)".equals(s.text())));
@@ -707,7 +715,7 @@ class OpenAiCompatibleAiProcessManagerTest {
                     && (first.startsWith("Summarise the conversation") || first.startsWith("Update the summary"));
             if (!summaryRequest) {
                 return CompletableFuture.completedFuture(new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 "a".repeat(3000), List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false));
             }
@@ -720,7 +728,7 @@ class OpenAiCompatibleAiProcessManagerTest {
                     Thread.currentThread().interrupt();
                 }
                 return new ClientResult(
-                        new kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.client.AssembledReply(
+                        new AssembledReply(
                                 VALID_SUMMARY, List.of(), "stop", null, null, true, true),
                         ClientResult.End.COMPLETE, null, false);
             });
@@ -728,8 +736,7 @@ class OpenAiCompatibleAiProcessManagerTest {
         OpenAiCompatibleSessionSettings settings = new OpenAiCompatibleSessionSettings();
         settings.setBaseUrl("http://localhost:1");
         settings.setModel("model-x");
-        settings.setCompactionStrategy(
-                kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.openaicompatible.context.CompactionStrategyEnum.SUMMARISE);
+        settings.setCompactionStrategy(CompactionStrategyEnum.SUMMARISE);
         OpenAiCompatibleAiProcessManager pm = startedManager(client, settings);
         for (int turn = 1; turn <= 12; turn++) {
             int expected = turn;

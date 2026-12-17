@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE;
@@ -36,11 +37,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-class ApplyEditToolTest {
+class ApplyEditToolTest extends IsolatedFoldersTest {
 
-    private static String uniqueFile() {
-        return "/tmp/apply-edit-tool-test-" + UUID.randomUUID() + ".txt";
+    @TempDir
+    Path tempDir;
+
+    private String uniqueFile() {
+        return tempDir.resolve("apply-edit-tool-test-" + UUID.randomUUID() + ".txt").toString();
     }
 
     private static ToolRequestArguments args(String filePath, String oldString, String newString) {

@@ -2,16 +2,19 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiSessionHost;
+import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.TurnCompleteEvent;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ClaudeAiProcessManagerEffortTest.CapturingClaudeAiProcessManager;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.settings.ClaudeSessionSettings;
@@ -19,6 +22,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.claude.ui.ClaudeAiInfoBarE
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
 import org.junit.jupiter.api.AfterEach;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -28,12 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * A model or effort change updates the plain fields on the caller and hands the recycle to a background
- * executor, because {@code recycleForModelChange} takes the manager monitor that {@code start()} holds across
- * its MCP registration wait. Every task here is held in a queue the test releases, so no assertion depends on
- * timing.
+ * A model or effort change updates the plain fields on the caller and hands the recycle to a background executor,
+ * because {@code recycleForModelChange} takes the manager monitor that {@code start()} holds across its MCP
+ * registration wait. Every task here is held in a queue the test releases, so no assertion depends on timing.
  */
 class ClaudeAiImplementationSessionControlTest {
 
@@ -41,19 +45,24 @@ class ClaudeAiImplementationSessionControlTest {
 
     private final AtomicReference<CountDownLatch> turnComplete = new AtomicReference<>(new CountDownLatch(1));
     private final HeldExecutor held = new HeldExecutor();
+
+    @TempDir
+    Path tempDir;
+
     private CapturingClaudeAiProcessManager manager;
     private ClaudeAiImplementation impl;
     private File workDir;
 
     @BeforeEach
     void setup() throws IOException {
+        ClaudeAiImplementation.discoveryDisabledForTests = true;
         manager = new CapturingClaudeAiProcessManager(event -> {
             if (event instanceof TurnCompleteEvent) {
                 turnComplete.get().countDown();
             }
         });
         manager.setupForTest();
-        workDir = Files.createTempDirectory("claude-session-control-test").toFile();
+        workDir = tempDir.toFile();
         impl = new ClaudeAiImplementation(event -> {
         }, null) {
             @Override
@@ -66,6 +75,7 @@ class ClaudeAiImplementationSessionControlTest {
 
     @AfterEach
     void teardown() {
+        ClaudeAiImplementation.discoveryDisabledForTests = false;
         manager.stop();
     }
 
@@ -168,7 +178,7 @@ class ClaudeAiImplementationSessionControlTest {
             try {
                 call.get(30, TimeUnit.SECONDS);
             }
-            catch (java.util.concurrent.TimeoutException e) {
+            catch (TimeoutException e) {
                 fail("setModel blocked on the manager monitor held by start()");
             }
             assertEquals(1, held.size(), "the recycle waits in the queue instead of blocking the caller");
@@ -197,8 +207,8 @@ class ClaudeAiImplementationSessionControlTest {
     void compactClickIsDispatchedToTheExecutorAndStartsOnlyWhenItRuns() throws Exception {
         ClaudeSessionSettings settings = new ClaudeSessionSettings();
         AiSession session = new AiSession("claude-control-compact", "Test", null,
-                kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE, null, settings,
-                java.time.Instant.now(), java.time.Instant.now());
+                                          AiTypeEnum.CLAUDE, null, settings,
+                                          Instant.now(), Instant.now());
         AiSessionHost host = new AiSessionHost() {
             @Override
             public File resolveWorkDir() {

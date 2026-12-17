@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.PermissionDecision;
@@ -26,7 +27,7 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolSchemaKeyEnu
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
-class SaveFileToolTest {
+class SaveFileToolTest extends IsolatedFoldersTest {
 
     private static final String SESSION_ID = "test-session";
 

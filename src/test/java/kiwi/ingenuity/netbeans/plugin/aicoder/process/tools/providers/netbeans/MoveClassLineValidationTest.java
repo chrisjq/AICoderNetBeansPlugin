@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 
@@ -28,6 +29,9 @@ import org.openide.filesystems.FileUtil;
 class MoveClassLineValidationTest {
 
     private static final String VALID_PACKAGE = "com.example.target";
+
+    @TempDir
+    Path tempDir;
 
     @Test
     void negativeLineIsRejectedAsMalformed() {
@@ -56,7 +60,8 @@ class MoveClassLineValidationTest {
 
     @Test
     void unusableFileObjectIsRefusedBeforeConstructingARefactoring() throws IOException {
-        Path source = Files.createTempFile("move-class-stale-", ".java");
+        Path source = tempDir.resolve("move-class-stale-.java");
+        Files.createFile(source);
         FileObject fileObject = FileUtil.toFileObject(source.toFile());
 
         assertTrue(RefactoringProvider.isUsableRefactoringFile(fileObject),
@@ -69,7 +74,8 @@ class MoveClassLineValidationTest {
 
     @Test
     void sourceIsRestoredWhenAMoveLeavesNeitherSourceNorTarget() throws IOException {
-        Path source = Files.createTempFile("move-class-recovery-", ".java");
+        Path source = tempDir.resolve("move-class-recovery-.java");
+        Files.createFile(source);
         byte[] originalBytes = "class RecoveryFixture {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, originalBytes);
         Path expectedTarget = source.resolveSibling("moved").resolve("RecoveryFixture.java");
@@ -86,11 +92,14 @@ class MoveClassLineValidationTest {
 
     @Test
     void preExistingTargetIsNotOverwrittenAndSourceIsRestored() throws IOException {
-        Path source = Files.createTempFile("move-class-existing-", ".java");
+        Path source = tempDir.resolve("move-class-existing-.java");
+        Files.createFile(source);
         byte[] original = "class Original {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] sentinel = "sentinel".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, original);
-        Path target = Files.createTempDirectory("move-target-existing-").resolve("Original.java");
+        Path targetDir = tempDir.resolve("move-target-existing-");
+        Files.createDirectories(targetDir);
+        Path target = targetDir.resolve("Original.java");
         Files.write(target, sentinel);
         Files.delete(source);
         String result = RefactoringProvider.restoreSourceIfMoveLost(source.toFile(), target.toFile(), original,
@@ -102,7 +111,8 @@ class MoveClassLineValidationTest {
 
     @Test
     void realSnapshotPreservesExistingTargetAndSiblingWithRelativeDirectory() throws IOException {
-        Path root = Files.createTempDirectory("move-target-snapshot-");
+        Path root = tempDir.resolve("move-target-snapshot-");
+        Files.createDirectories(root);
         Path targetDir = root.resolve("nested");
         Files.createDirectories(targetDir);
         Path source = root.resolve("Original.java");
@@ -126,10 +136,13 @@ class MoveClassLineValidationTest {
 
     @Test
     void newlyCreatedTargetSuppressesRestore() throws IOException {
-        Path source = Files.createTempFile("move-class-new-target-", ".java");
+        Path source = tempDir.resolve("move-class-new-target-.java");
+        Files.createFile(source);
         byte[] original = "class Original {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, original);
-        Path target = Files.createTempDirectory("move-target-new-").resolve("Original.java");
+        Path targetDir = tempDir.resolve("move-target-new-");
+        Files.createDirectories(targetDir);
+        Path target = targetDir.resolve("Original.java");
         byte[] moved = "class Original { int moved; }".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(target, moved);
         Files.delete(source);
@@ -141,10 +154,12 @@ class MoveClassLineValidationTest {
 
     @Test
     void alternateLandingIsReportedWithoutDuplicateRestore() throws IOException {
-        Path source = Files.createTempFile("move-class-alternate-", ".java");
+        Path source = tempDir.resolve("move-class-alternate-.java");
+        Files.createFile(source);
         byte[] original = "class Original {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, original);
-        Path targetDir = Files.createTempDirectory("move-target-alternate-");
+        Path targetDir = tempDir.resolve("move-target-alternate-");
+        Files.createDirectories(targetDir);
         Path alternate = targetDir.resolve("Original_1.java");
         Files.write(alternate, original);
         Files.delete(source);
@@ -159,7 +174,8 @@ class MoveClassLineValidationTest {
     void changedSourceStillOnDiskIsLeftAsIsWithoutAWarning() throws IOException {
         // Live v1.4.7: extracting one class out of a two-type file legitimately rewrites the source; that success
         // was reported with a false "source changed concurrently" warning.
-        Path source = Files.createTempFile("move-class-concurrent-", ".java");
+        Path source = tempDir.resolve("move-class-concurrent-.java");
+        Files.createFile(source);
         byte[] original = "class Original {} class Extracted {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] changed = "class Original {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, changed);
@@ -171,10 +187,12 @@ class MoveClassLineValidationTest {
 
     @Test
     void recoveryIsWiredWhenRefactoringStepThrows() throws IOException {
-        Path source = Files.createTempFile("move-class-wiring-", ".java");
+        Path source = tempDir.resolve("move-class-wiring-.java");
+        Files.createFile(source);
         byte[] original = "class WiringFixture {}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, original);
-        Path targetDir = Files.createTempDirectory("move-target-wiring-");
+        Path targetDir = tempDir.resolve("move-target-wiring-");
+        Files.createDirectories(targetDir);
         String result = RefactoringProvider.runMoveRefactoringWithRecoveryForTest(() -> {
             try {
                 Files.delete(source);

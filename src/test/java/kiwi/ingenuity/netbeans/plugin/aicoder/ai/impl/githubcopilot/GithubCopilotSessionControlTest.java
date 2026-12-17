@@ -54,6 +54,7 @@ class GithubCopilotSessionControlTest {
 
     @BeforeEach
     void setup() throws Exception {
+        GithubCopilotAiImplementation.discoveryDisabledForTests = true;
         manager = new ScriptedManager(created);
         manager.seedLiveSession("gpt-a", null);
         impl = new GithubCopilotAiImplementation(event -> {
@@ -63,6 +64,7 @@ class GithubCopilotSessionControlTest {
 
     @AfterEach
     void teardown() {
+        GithubCopilotAiImplementation.discoveryDisabledForTests = false;
         manager.stop();
         GithubCopilotPluginSettings.setModelReasoningEffortInfo(Map.of(), Map.of());
     }

@@ -8,12 +8,16 @@ import java.nio.file.StandardOpenOption;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OpenCodeStartupCoordinatorTest {
 
+    @TempDir
+    Path tempDir;
+
     @Test
     void matchingVersionDoesNotCoordinate() throws Exception {
-        Path database = Files.createTempDirectory("opencode-startup-").resolve("opencode.db");
+        Path database = tempDir.resolve("opencode.db");
         Files.writeString(database, "database");
         OpenCodeStartupCoordinator.clearStoredVersionForTests(database);
         try (OpenCodeStartupCoordinator leader = OpenCodeStartupCoordinator.acquire(database, "2.1.0", 1L)) {
@@ -27,7 +31,7 @@ class OpenCodeStartupCoordinatorTest {
 
     @Test
     void missingDatabaseCoordinatesEvenWhenTheStoredVersionMatches() throws Exception {
-        Path database = Files.createTempDirectory("opencode-startup-").resolve("opencode.db");
+        Path database = tempDir.resolve("opencode.db");
         OpenCodeStartupCoordinator.clearStoredVersionForTests(database);
         try (OpenCodeStartupCoordinator firstLeader = OpenCodeStartupCoordinator.acquire(database, "2.1.0", 1L)) {
             assertTrue(firstLeader.isLeader());
@@ -42,7 +46,7 @@ class OpenCodeStartupCoordinatorTest {
 
     @Test
     void changedVersionLeaderRecordsOnlyAfterSuccessfulStart() throws Exception {
-        Path database = Files.createTempDirectory("opencode-startup-").resolve("opencode.db");
+        Path database = tempDir.resolve("opencode.db");
         Files.writeString(database, "database");
         OpenCodeStartupCoordinator.clearStoredVersionForTests(database);
 
@@ -57,7 +61,7 @@ class OpenCodeStartupCoordinatorTest {
 
     @Test
     void failedLeaderLeavesVersionUnmarkedForTheNextStart() throws Exception {
-        Path database = Files.createTempDirectory("opencode-startup-").resolve("opencode.db");
+        Path database = tempDir.resolve("opencode.db");
         OpenCodeStartupCoordinator.clearStoredVersionForTests(database);
 
         try (OpenCodeStartupCoordinator failedLeader = OpenCodeStartupCoordinator.acquire(database, "2.1.0", 1L)) {
@@ -70,7 +74,7 @@ class OpenCodeStartupCoordinatorTest {
 
     @Test
     void contendedFileLockFailsOpenAfterTheBound() throws Exception {
-        Path database = Files.createTempDirectory("opencode-startup-").resolve("opencode.db");
+        Path database = tempDir.resolve("opencode.db");
         Path lockPath = database.resolveSibling("opencode.db.aicoder-start.lock");
         try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock ignored = channel.lock(); OpenCodeStartupCoordinator contender = OpenCodeStartupCoordinator.acquire(database, "2.1.0", 1L)) {
             assertFalse(contender.isLeader(), "a held OS file lock must not hang another IDE session");

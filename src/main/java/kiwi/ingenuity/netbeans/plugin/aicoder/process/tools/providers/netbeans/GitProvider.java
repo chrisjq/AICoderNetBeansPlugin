@@ -4,13 +4,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
@@ -796,14 +800,60 @@ public class GitProvider {
     }
 
     private static File findGitRoot(File dir) {
+        return findGitRoot(dir, System.getenv("GIT_CEILING_DIRECTORIES"));
+    }
+
+    /**
+     * Walks up from {@code dir} to the nearest directory that holds {@code .git}. As git does, the walk checks
+     * {@code dir} itself even when it is a ceiling, but it never moves up into a ceiling directory. The ceilings are a
+     * list separated by {@link File#pathSeparator}; blank, invalid and relative entries are ignored. Existing paths are
+     * compared by their real paths so symlink aliases match; unavailable paths use normalised absolute paths.
+     */
+    static File findGitRoot(File dir, String ceilings) {
+        Set<Path> ceilingPaths = ceilingPaths(ceilings);
         File f = dir;
         while (f != null) {
             if (new File(f, ".git").exists()) {
                 return f;
             }
-            f = f.getParentFile();
+            File parent = f.getParentFile();
+            if (parent != null && ceilingPaths.contains(absoluteNormal(parent))) {
+                return null;
+            }
+            f = parent;
         }
         return null;
+    }
+
+    private static Set<Path> ceilingPaths(String ceilings) {
+        Set<Path> paths = new HashSet<>();
+        if (ceilings == null) {
+            return paths;
+        }
+        for (String entry : ceilings.split(File.pathSeparator)) {
+            if (!entry.isBlank()) {
+                try {
+                    Path path = Path.of(entry.strip());
+                    if (path.isAbsolute()) {
+                        paths.add(absoluteNormal(path.toFile()));
+                    }
+                }
+                catch (InvalidPathException ex) {
+                    // An unusable ceiling must not prevent repository discovery using the remaining entries.
+                }
+            }
+        }
+        return paths;
+    }
+
+    private static Path absoluteNormal(File file) {
+        Path path = file.toPath();
+        try {
+            return path.toRealPath();
+        }
+        catch (IOException ex) {
+            return path.toAbsolutePath().normalize();
+        }
     }
 
     private static File[] resolveFiles(File root, List<String> paths) throws IOException {

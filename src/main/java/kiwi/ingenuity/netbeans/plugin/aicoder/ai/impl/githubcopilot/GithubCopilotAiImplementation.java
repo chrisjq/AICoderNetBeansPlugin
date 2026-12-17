@@ -75,12 +75,20 @@ public class GithubCopilotAiImplementation extends AiImplementation {
     }
 
     /**
+     * Set by tests so that no real CLI is started.
+     */
+    public static volatile boolean discoveryDisabledForTests;
+
+    /**
      * Discover the Copilot model list once per IDE run, then broadcast it to every open Copilot session's info bar via
      * {@link AiTypePropertyBus} — mirroring the Claude flow. A session opened after discovery already completed replays
      * the cached list immediately. Without this, only the session that happened to trigger discovery got the loaded
      * list.
      */
     public static void triggerModelDiscovery() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         if (!MODEL_CATALOG.beginRefresh()) {
             return;
         }

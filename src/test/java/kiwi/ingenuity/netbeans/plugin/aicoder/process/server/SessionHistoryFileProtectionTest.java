@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import static kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum.CLAUDE;
@@ -53,7 +54,7 @@ import org.junit.jupiter.api.io.TempDir;
  * rest of the session's own data (memory, tool_results, under the unrelated ~/.ai-coder/{type}/{sessionId}/ tree) is
  * freely accessible.
  */
-class SessionHistoryFileProtectionTest {
+class SessionHistoryFileProtectionTest extends IsolatedFoldersTest {
 
     private static ToolRequestArguments args(String key, String value) {
         JsonObject o = new JsonObject();

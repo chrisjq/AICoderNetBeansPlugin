@@ -6,9 +6,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.AiTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.events.StatusEvent;
@@ -20,17 +23,24 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings.CodexSessio
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.InterruptTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Codex compaction through the shared busy/ready contract: {@code thread/compact/start} answers {@code {}}
- * and the compaction then runs as a turn whose notifications must stay away from the UI.
+ * Codex compaction through the shared busy/ready contract: {@code thread/compact/start} answers {@code {}} and the
+ * compaction then runs as a turn whose notifications must stay away from the UI.
  */
 class CodexAiProcessManagerCompactTest {
+
+    @TempDir
+    Path tempDir;
+
+    private final List<TrackedCodexAiProcessManager> managers = new ArrayList<>();
 
     private static final String THREAD = "fake-thread-id";
     private static final String COMPACT_TURN = "compact-turn";
@@ -43,13 +53,13 @@ class CodexAiProcessManagerCompactTest {
      */
     private static final String WAIT_FOR = "@WAIT_FOR ";
     private static final String HANDSHAKE_SCRIPT = "#!/bin/sh\n"
-                                                   + "read -r _req1\n"
-                                                   + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
-                                                   + "read -r _notif\n"
-                                                   + "read -r _req2\n"
-                                                   + "printf '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"thread\":{\"id\":\"" + THREAD + "\"},\"model\":\"fake-model\"}}\\n'\n"
-                                                   + "read -r _req3\n"
-                                                   + "printf '{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"data\":[]}}\\n'\n";
+            + "read -r _req1\n"
+            + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
+            + "read -r _notif\n"
+            + "read -r _req2\n"
+            + "printf '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"thread\":{\"id\":\"" + THREAD + "\"},\"model\":\"fake-model\"}}\\n'\n"
+            + "read -r _req3\n"
+            + "printf '{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"data\":[]}}\\n'\n";
 
     @BeforeEach
     void useEphemeralMcpPort() {
@@ -58,9 +68,84 @@ class CodexAiProcessManagerCompactTest {
     }
 
     @AfterEach
-    void releaseMcpPort() {
-        McpServerRegistry.stopAll();
-        McpServerRegistry.portOverride = null;
+    void releaseMcpPort() throws InterruptedException {
+        try {
+            for (TrackedCodexAiProcessManager manager : managers) {
+                manager.stop();
+            }
+            for (TrackedCodexAiProcessManager manager : managers) {
+                manager.awaitStopped();
+            }
+        }
+        finally {
+            McpServerRegistry.stopAll();
+            McpServerRegistry.portOverride = null;
+        }
+    }
+
+    /**
+     * Closing the JSON-RPC pipe can release the fake shell's next read and let it write a marker before it exits.
+     * Retain process handles before stop clears them, and join handshake workers before JUnit removes the temp dir.
+     */
+    private class TrackedCodexAiProcessManager extends CodexAiProcessManager {
+
+        private final List<Process> processes = new CopyOnWriteArrayList<>();
+        private final List<Thread> handshakes = new CopyOnWriteArrayList<>();
+        private final Thread testThread = Thread.currentThread();
+
+        TrackedCodexAiProcessManager(AiProcessEventListener listener) {
+            super(listener);
+            managers.add(this);
+        }
+
+        private void rememberProcess() {
+            synchronized (this) {
+                if (currentProcess != null && !processes.contains(currentProcess)) {
+                    processes.add(currentProcess);
+                }
+            }
+        }
+
+        @Override
+        protected void spawnAndHandshake(File workDir) throws Exception {
+            if (Thread.currentThread() != testThread) {
+                handshakes.add(Thread.currentThread());
+            }
+            try {
+                super.spawnAndHandshake(workDir);
+            }
+            finally {
+                rememberProcess();
+            }
+        }
+
+        @Override
+        public void stop() {
+            rememberProcess();
+            super.stop();
+        }
+
+        @Override
+        void handleProcessExit(Process dead) {
+            if (!processes.contains(dead)) {
+                processes.add(dead);
+            }
+            super.handleProcessExit(dead);
+        }
+
+        void awaitStopped() throws InterruptedException {
+            for (Thread handshake : handshakes) {
+                handshake.join(10_000);
+                assertFalse(handshake.isAlive(), "the handshake must finish before temp-dir cleanup");
+            }
+            for (Process process : processes) {
+                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    assertTrue(process.waitFor(5, TimeUnit.SECONDS),
+                               "the fake Codex process must exit before temp-dir cleanup");
+                }
+            }
+        }
     }
 
     private static String notification(String method, JsonObject params) {
@@ -129,17 +214,20 @@ class CodexAiProcessManagerCompactTest {
     }
 
     /**
-     * Handshake (ids 1-3), then insists the next request is {@code thread/compact/start} (id 4, exit 3
-     * otherwise), answers it {@code {}}, emits {@code notifications} and either exits (code 1) or waits for
-     * one more request, {@code touch}ing {@code extraRequestMarker} when it arrives.
+     * Handshake (ids 1-3), then insists the next request is {@code thread/compact/start} (id 4, exit 3 otherwise),
+     * answers it {@code {}}, emits {@code notifications} and either exits (code 1) or waits for one more request,
+     * {@code touch}ing {@code extraRequestMarker} when it arrives.
      */
-    private static File fakeCodexCompaction(File extraRequestMarker, boolean exitAfterNotifications,
-                                            String... notifications) throws IOException {
-        File script = File.createTempFile("fake-codex-compact-", ".sh");
-        script.deleteOnExit();
+    private File tempFileIn(String prefix, String suffix) throws IOException {
+        return Files.createFile(tempDir.resolve(prefix + Long.toHexString(System.nanoTime()) + suffix)).toFile();
+    }
+
+    private File fakeCodexCompaction(File extraRequestMarker, boolean exitAfterNotifications,
+                                     String... notifications) throws IOException {
+        File script = tempFileIn("fake-codex-compact-", ".sh");
         StringBuilder body = new StringBuilder(HANDSHAKE_SCRIPT
-                                               + "read -r _req4\n"
-                                               + "case \"$_req4\" in *thread/compact/start*) ;; *) exit 3 ;; esac\n");
+                + "read -r _req4\n"
+                + "case \"$_req4\" in *thread/compact/start*) ;; *) exit 3 ;; esac\n");
         boolean requestFails = List.of(notifications).contains(REQUEST_FAILS);
         body.append(requestFails
                     ? "printf '{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32000,\"message\":\"compact refused\"}}\\n'\n"
@@ -169,12 +257,10 @@ class CodexAiProcessManagerCompactTest {
     }
 
     /**
-     * Handshake, then swallows the next request (the {@code turn/start}) and never answers, so the turn stays
-     * running.
+     * Handshake, then swallows the next request (the {@code turn/start}) and never answers, so the turn stays running.
      */
-    private static File fakeCodexTurnNeverEnds() throws IOException {
-        File script = File.createTempFile("fake-codex-turn-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexTurnNeverEnds() throws IOException {
+        File script = tempFileIn("fake-codex-turn-", ".sh");
         Files.writeString(script.toPath(), HANDSHAKE_SCRIPT + "read -r _req4\nsleep 5\n", StandardCharsets.UTF_8);
         script.setExecutable(true);
         return script;
@@ -183,71 +269,67 @@ class CodexAiProcessManagerCompactTest {
     /**
      * Handshake, then reads the {@code turn/start} and dies with code 1 without answering it.
      */
-    private static File fakeCodexCrashesOnTurnStart() throws IOException {
-        File script = File.createTempFile("fake-codex-crash-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexCrashesOnTurnStart() throws IOException {
+        File script = tempFileIn("fake-codex-crash-", ".sh");
         Files.writeString(script.toPath(), HANDSHAKE_SCRIPT + "read -r _req4\nexit 1\n", StandardCharsets.UTF_8);
         script.setExecutable(true);
         return script;
     }
 
     /**
-     * Handshake, accepts {@code thread/compact/start} ({@code {}}), then closes its stdout so the client
-     * loses the stream while the compaction is in flight, and carries on with {@code tail} (a shell
-     * fragment).
+     * Handshake, accepts {@code thread/compact/start} ({@code {}}), then closes its stdout so the client loses the
+     * stream while the compaction is in flight, and carries on with {@code tail} (a shell fragment).
      */
-    private static File fakeCodexDropsTheStreamAfterCompactIsAccepted(String tail) throws IOException {
-        File script = File.createTempFile("fake-codex-drop-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexDropsTheStreamAfterCompactIsAccepted(String tail) throws IOException {
+        File script = tempFileIn("fake-codex-drop-", ".sh");
         Files.writeString(script.toPath(), HANDSHAKE_SCRIPT
-                                           + "read -r _req4\n"
-                                           + "printf '{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}\\n'\n"
-                                           + "exec >&-\n"
-                                           + tail,
-                StandardCharsets.UTF_8);
+                          + "read -r _req4\n"
+                          + "printf '{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}\\n'\n"
+                          + "exec >&-\n"
+                          + tail,
+                          StandardCharsets.UTF_8);
         script.setExecutable(true);
         return script;
     }
 
     /**
-     * Handshake, swallows the {@code turn/start}, then once {@code go} exists reports that turn as started
-     * and interrupted (the late notifications of a turn the user already stopped) and touches
-     * {@code nextRequest} when one more request arrives.
+     * Handshake, swallows the {@code turn/start}, then once {@code go} exists reports that turn as started and
+     * interrupted (the late notifications of a turn the user already stopped) and touches {@code nextRequest} when one
+     * more request arrives.
      */
-    private static File fakeCodexLateStoppedTurn(File go, File nextRequest) throws IOException {
-        File script = File.createTempFile("fake-codex-late-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexLateStoppedTurn(File go, File nextRequest) throws IOException {
+        File script = tempFileIn("fake-codex-late-", ".sh");
         Files.writeString(script.toPath(), HANDSHAKE_SCRIPT
-                                           + "read -r _req4\n"
-                                           + "while [ ! -f '" + go.getAbsolutePath() + "' ]; do sleep 0.05; done\n"
-                                           + "printf '%s\\n' '" + turnStarted("stopped-turn") + "'\n"
-                                           + "printf '%s\\n' '" + turnCompleted("stopped-turn", "interrupted", null) + "'\n"
-                                           + "read -r _req5\n"
-                                           + "touch '" + nextRequest.getAbsolutePath() + "'\n"
-                                           + "sleep 5\n",
-                StandardCharsets.UTF_8);
+                          + "read -r _req4\n"
+                          + "while [ ! -f '" + go.getAbsolutePath() + "' ]; do sleep 0.05; done\n"
+                          + "printf '%s\\n' '" + turnStarted("stopped-turn") + "'\n"
+                          + "printf '%s\\n' '" + turnCompleted("stopped-turn", "interrupted", null) + "'\n"
+                          + "read -r _req5\n"
+                          + "touch '" + nextRequest.getAbsolutePath() + "'\n"
+                          + "sleep 5\n",
+                          StandardCharsets.UTF_8);
         script.setExecutable(true);
         return script;
     }
 
-    private static CodexAiProcessManager started(File script, List<AiProcessEvent> events) {
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+    private CodexAiProcessManager started(File script, List<AiProcessEvent> events) {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(new AiSession("s1", "Test", null, AiTypeEnum.CODEX, null,
-                new CodexSessionSettings(), Instant.now(), Instant.now()));
+                                                new CodexSessionSettings(), Instant.now(), Instant.now()));
         manager.start(script.getAbsolutePath(), "fake-model");
         return manager;
     }
 
-    private static File noMarker() throws IOException {
-        File marker = File.createTempFile("codex-compact-marker-", "");
+    private File noMarker() throws IOException {
+        File marker = tempFileIn("codex-compact-marker-", "");
         assertTrue(marker.delete());
         return marker;
     }
 
-    private static CodexAiProcessManager connected(File script, List<AiProcessEvent> events) throws Exception {
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+    private CodexAiProcessManager connected(File script, List<AiProcessEvent> events) throws Exception {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(new AiSession("s1", "Test", null, AiTypeEnum.CODEX, null,
-                new CodexSessionSettings(), Instant.now(), Instant.now()));
+                                                new CodexSessionSettings(), Instant.now(), Instant.now()));
         manager.start(script.getAbsolutePath(), "fake-model");
         manager.spawnAndHandshake(new File(System.getProperty("java.io.tmpdir")));
         awaitTrue(() -> manager.threadId() != null, "handshake completed");
@@ -303,11 +385,11 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void compactionTurnNeverLeaksAndReadyIsEmittedExactlyOnce() throws Exception {
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                agentDelta(COMPACT_TURN, "summary of the conversation"),
-                compactionItemStarted(COMPACT_TURN),
-                tokenUsage(COMPACT_TURN, 1234, 200000),
-                turnCompleted(COMPACT_TURN, "completed", null));
+                                          turnStarted(COMPACT_TURN),
+                                          agentDelta(COMPACT_TURN, "summary of the conversation"),
+                                          compactionItemStarted(COMPACT_TURN),
+                                          tokenUsage(COMPACT_TURN, 1234, 200000),
+                                          turnCompleted(COMPACT_TURN, "completed", null));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -326,7 +408,7 @@ class CodexAiProcessManagerCompactTest {
         assertEquals(0, count(events, TurnCompleteEvent.class), "a compaction closes with READY, never TurnComplete");
         assertEquals(0, count(events, TextDeltaEvent.class), "the compaction's summary text must not reach the chat");
         assertTrue(events.indexOf(firstStatus(events, StatusEventTypeEnum.BUSY))
-                   < events.indexOf(firstStatus(events, StatusEventTypeEnum.READY)));
+                < events.indexOf(firstStatus(events, StatusEventTypeEnum.READY)));
         assertFalse(manager.isBusy(), "the manager must be free once READY is out");
         assertFalse(manager.isProcessing(), "a compaction must never look like a user turn");
 
@@ -336,9 +418,9 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void compactionTurnStillForwardsTokenUsageSoTheGaugeShrinks() throws Exception {
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                tokenUsage(COMPACT_TURN, 1234, 200000),
-                turnCompleted(COMPACT_TURN, "completed", null));
+                                          turnStarted(COMPACT_TURN),
+                                          tokenUsage(COMPACT_TURN, 1234, 200000),
+                                          turnCompleted(COMPACT_TURN, "completed", null));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -357,8 +439,8 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void failedCompactionTurnClosesWithOneFailedAndNoTurnComplete() throws Exception {
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                turnCompleted(COMPACT_TURN, "failed", "context too large"));
+                                          turnStarted(COMPACT_TURN),
+                                          turnCompleted(COMPACT_TURN, "failed", "context too large"));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -378,8 +460,8 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void interruptedCompactionTurnClosesWithFailedNotReady() throws Exception {
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                turnCompleted(COMPACT_TURN, "interrupted", null));
+                                          turnStarted(COMPACT_TURN),
+                                          turnCompleted(COMPACT_TURN, "interrupted", null));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -397,9 +479,9 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void turnCompletedOfAnEarlierTurnIsForwardedAndDoesNotCloseTheCompaction() throws Exception {
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                turnCompleted("cancelled-earlier-turn", "interrupted", null),
-                turnCompleted(COMPACT_TURN, "completed", null));
+                                          turnStarted(COMPACT_TURN),
+                                          turnCompleted("cancelled-earlier-turn", "interrupted", null),
+                                          turnCompleted(COMPACT_TURN, "completed", null));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -408,12 +490,12 @@ class CodexAiProcessManagerCompactTest {
         Thread.sleep(200);
 
         assertEquals(1, count(events, TurnCompleteEvent.class),
-                "the earlier turn's completion belongs to the chat and must be forwarded, once");
+                     "the earlier turn's completion belongs to the chat and must be forwarded, once");
         assertEquals(1, statuses(events, StatusEventTypeEnum.READY));
         assertEquals(0, statuses(events, StatusEventTypeEnum.FAILED));
         assertTrue(events.indexOf(events.stream().filter(TurnCompleteEvent.class::isInstance).findFirst().orElseThrow())
-                   < events.indexOf(firstStatus(events, StatusEventTypeEnum.READY)),
-                "the earlier turn's completion must not be what closed the compaction");
+                < events.indexOf(firstStatus(events, StatusEventTypeEnum.READY)),
+                   "the earlier turn's completion must not be what closed the compaction");
 
         manager.stop();
     }
@@ -451,18 +533,17 @@ class CodexAiProcessManagerCompactTest {
 
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED), "exit and disconnect must close the work once between them");
         assertEquals(0, statuses(events, StatusEventTypeEnum.EXITED),
-                "the fake exits with code 1; a second EXITED closer after the FAILED would be a double close: " + events);
+                     "the fake exits with code 1; a second EXITED closer after the FAILED would be a double close: " + events);
         assertEquals(0, statuses(events, StatusEventTypeEnum.READY));
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED) + statuses(events, StatusEventTypeEnum.EXITED)
-                        + statuses(events, StatusEventTypeEnum.READY), "exactly one closing status in total: " + events);
+                     + statuses(events, StatusEventTypeEnum.READY), "exactly one closing status in total: " + events);
         assertFalse(manager.isBusy());
 
         manager.stop();
     }
 
     /**
-     * start() goes through stop(), which sets cancelledByUser and would make handleProcessExit suppress
-     * EXITED.
+     * start() goes through stop(), which sets cancelledByUser and would make handleProcessExit suppress EXITED.
      */
     private static void clearCancelledByUser(CodexAiProcessManager manager) throws Exception {
         var field = CodexAiProcessManager.class.getSuperclass().getDeclaredField("cancelledByUser");
@@ -477,7 +558,7 @@ class CodexAiProcessManagerCompactTest {
 
         manager.sendPrompt("go", new File(System.getProperty("java.io.tmpdir")), List.of());
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.EXITED) > 0,
-                "EXITED after the process died mid-turn: " + events);
+                  "EXITED after the process died mid-turn: " + events);
         Thread.sleep(300);
 
         assertEquals(1, statuses(events, StatusEventTypeEnum.EXITED), "exactly one EXITED: " + events);
@@ -495,12 +576,12 @@ class CodexAiProcessManagerCompactTest {
         manager.compact();
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.FAILED) > 0, "FAILED from losing the stream");
         assertTrue(firstStatus(events, StatusEventTypeEnum.FAILED).text().contains("disconnected"),
-                "the disconnect, not the later exit, closed the work: " + events);
+                   "the disconnect, not the later exit, closed the work: " + events);
         Thread.sleep(1000);
 
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED), "exactly one FAILED: " + events);
         assertEquals(0, statuses(events, StatusEventTypeEnum.EXITED),
-                "the process exit after a disconnect that already closed the work must not close it again: " + events);
+                     "the process exit after a disconnect that already closed the work must not close it again: " + events);
         assertEquals(0, statuses(events, StatusEventTypeEnum.READY));
         assertFalse(manager.isBusy());
 
@@ -520,7 +601,7 @@ class CodexAiProcessManagerCompactTest {
         events.clear();
         manager.sendPrompt("go", new File(System.getProperty("java.io.tmpdir")), List.of());
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.EXITED) > 0,
-                "EXITED for the second process's crash, which the first process's disconnect must not swallow: " + events);
+                  "EXITED for the second process's crash, which the first process's disconnect must not swallow: " + events);
         Thread.sleep(300);
 
         assertEquals(1, statuses(events, StatusEventTypeEnum.EXITED), "exactly one EXITED: " + events);
@@ -544,12 +625,12 @@ class CodexAiProcessManagerCompactTest {
         manager.compact();
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.FAILED) > 0, "FAILED, the compaction being refused");
         assertTrue(firstStatus(events, StatusEventTypeEnum.FAILED).text().contains("Wait for Codex"),
-                "the refusal says why: " + events);
+                   "the refusal says why: " + events);
         assertFalse(manager.isBusy(), "the refusal closed the work it opened");
 
         assertTrue(go.createNewFile());
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.THINKING) > 0,
-                "the stopped turn's late turn/started reaching the UI; a compaction must not have claimed it");
+                  "the stopped turn's late turn/started reaching the UI; a compaction must not have claimed it");
         Thread.sleep(300);
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED), "no second closer from the late turn: " + events);
         assertEquals(0, statuses(events, StatusEventTypeEnum.READY));
@@ -557,7 +638,7 @@ class CodexAiProcessManagerCompactTest {
         assertTrue(manager.compact(), "the stopped turn has completed, so compaction is possible again");
         Thread.sleep(800);
         assertTrue(nextRequest.exists(),
-                "thread/compact/start reaching the app-server once the stopped turn completed: " + events);
+                   "thread/compact/start reaching the app-server once the stopped turn completed: " + events);
 
         manager.stop();
     }
@@ -574,7 +655,7 @@ class CodexAiProcessManagerCompactTest {
         };
         CodexAiProcessManager manager = impl.exposedDelegate();
         manager.setCurrentSession(new AiSession("s1", "Test", null, AiTypeEnum.CODEX, null,
-                new CodexSessionSettings(), Instant.now(), Instant.now()));
+                                                new CodexSessionSettings(), Instant.now(), Instant.now()));
         manager.start(fakeCodexLateStoppedTurn(go, nextRequest).getAbsolutePath(), "fake-model");
         manager.spawnAndHandshake(new File(System.getProperty("java.io.tmpdir")));
         awaitTrue(() -> manager.threadId() != null, "handshake completed");
@@ -625,7 +706,7 @@ class CodexAiProcessManagerCompactTest {
     @Test
     void compactWithoutAnActiveSessionClosesWithFailedNotStuckBusy() {
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
 
         manager.compact();
 
@@ -655,7 +736,7 @@ class CodexAiProcessManagerCompactTest {
                 .toList();
         assertEquals(2, refusal.size(), "a refusal is exactly INFO then TurnComplete: " + refusal);
         assertTrue(refusal.get(0) instanceof StatusEvent info && info.type() == StatusEventTypeEnum.INFO
-                   && !info.text().isBlank(), "first the INFO carrying the reason: " + refusal.get(0));
+                && !info.text().isBlank(), "first the INFO carrying the reason: " + refusal.get(0));
         assertTrue(refusal.get(1) instanceof TurnCompleteEvent, "then the TurnCompleteEvent closing the turn the UI opened");
         assertEquals(1, statuses(events, StatusEventTypeEnum.INFO));
         assertEquals(1, count(events, TurnCompleteEvent.class));
@@ -679,10 +760,10 @@ class CodexAiProcessManagerCompactTest {
 
         assertEquals(2, events.size(), "a refusal is exactly INFO then TurnComplete: " + events);
         assertTrue(events.get(0) instanceof StatusEvent info && info.type() == StatusEventTypeEnum.INFO
-                   && !info.text().isBlank(), "first the INFO carrying the reason: " + events.get(0));
+                && !info.text().isBlank(), "first the INFO carrying the reason: " + events.get(0));
         assertTrue(events.get(1) instanceof TurnCompleteEvent,
-                "the UI only sends once its previous turn closed, so a backend still processing is unwinding a"
-                + " turn the UI already closed; without this closer the tab stays locked");
+                   "the UI only sends once its previous turn closed, so a backend still processing is unwinding a"
+                   + " turn the UI already closed; without this closer the tab stays locked");
         assertTrue(manager.isProcessing(), "the running turn is untouched");
 
         manager.stop();
@@ -698,7 +779,7 @@ class CodexAiProcessManagerCompactTest {
 
         assertEquals(2, events.size(), "a refusal is exactly INFO then TurnComplete: " + events);
         assertTrue(events.get(0) instanceof StatusEvent info && info.type() == StatusEventTypeEnum.INFO
-                   && !info.text().isBlank(), "first the INFO carrying the reason: " + events.get(0));
+                && !info.text().isBlank(), "first the INFO carrying the reason: " + events.get(0));
         assertTrue(events.get(1) instanceof TurnCompleteEvent, "then the TurnCompleteEvent closing the UI's turn");
         assertFalse(manager.isProcessing(), "no turn was started");
 
@@ -710,11 +791,11 @@ class CodexAiProcessManagerCompactTest {
     void lateCompactionTurnAfterATimeoutStillNeverLeaksATurnComplete() throws Exception {
         File go = noMarker();
         File script = fakeCodexCompaction(noMarker(), false,
-                turnStarted(COMPACT_TURN),
-                WAIT_FOR + go.getAbsolutePath(),
-                agentDelta(COMPACT_TURN, "late summary"),
-                tokenUsage(COMPACT_TURN, 777, 200000),
-                turnCompleted(COMPACT_TURN, "completed", null));
+                                          turnStarted(COMPACT_TURN),
+                                          WAIT_FOR + go.getAbsolutePath(),
+                                          agentDelta(COMPACT_TURN, "late summary"),
+                                          tokenUsage(COMPACT_TURN, 777, 200000),
+                                          turnCompleted(COMPACT_TURN, "completed", null));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -727,7 +808,7 @@ class CodexAiProcessManagerCompactTest {
         Thread.sleep(300);
 
         assertEquals(0, count(events, TurnCompleteEvent.class),
-                "the late turn/completed must not surface as a real turn end");
+                     "the late turn/completed must not surface as a real turn end");
         assertEquals(0, count(events, TextDeltaEvent.class), "the late summary text must not reach the chat");
         assertEquals(0, statuses(events, StatusEventTypeEnum.THINKING));
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED), "the timeout closes the work exactly once");
@@ -741,9 +822,9 @@ class CodexAiProcessManagerCompactTest {
     void failedCompactRequestReleasesTheSwallowSlotSoTheNextTurnIsNotSwallowed() throws Exception {
         File go = noMarker();
         File script = fakeCodexCompaction(noMarker(), false,
-                REQUEST_FAILS,
-                WAIT_FOR + go.getAbsolutePath(),
-                turnStarted("user-turn"));
+                                          REQUEST_FAILS,
+                                          WAIT_FOR + go.getAbsolutePath(),
+                                          turnStarted("user-turn"));
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         CodexAiProcessManager manager = connected(script, events);
 
@@ -753,7 +834,7 @@ class CodexAiProcessManagerCompactTest {
 
         assertTrue(go.createNewFile());
         awaitTrue(() -> statuses(events, StatusEventTypeEnum.THINKING) > 0,
-                "an unrelated turn/started reaching the UI: no compaction turn is coming, so nothing may swallow it");
+                  "an unrelated turn/started reaching the UI: no compaction turn is coming, so nothing may swallow it");
         assertEquals(1, statuses(events, StatusEventTypeEnum.FAILED));
 
         manager.stop();

@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi.session.PiPersistentSession;
@@ -19,18 +21,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Live finding (Boss 2026-09-19): pi's {@code abort} produces plain tool-result text ("Command aborted") with
- * nothing distinguishing "the user cancelled this" from "this tool genuinely failed" — a real pi session
- * confirmed it would have retried an interrupted command without a notice explaining what happened. Verifies
- * {@link PiAiProcessManager#interrupt} arms a one-off notice that {@link PiAiProcessManager#sendPrompt}
- * prepends to the NEXT turn's message exactly once, captured via the fake process's stdin echoed to a file
- * (mirrors {@code PiMailDeliveryTest}'s harness).
+ * Live finding (Boss 2026-09-19): pi's {@code abort} produces plain tool-result text ("Command aborted") with nothing
+ * distinguishing "the user cancelled this" from "this tool genuinely failed" — a real pi session confirmed it would
+ * have retried an interrupted command without a notice explaining what happened. Verifies
+ * {@link PiAiProcessManager#interrupt} arms a one-off notice that {@link PiAiProcessManager#sendPrompt} prepends to the
+ * NEXT turn's message exactly once, captured via the fake process's stdin echoed to a file (mirrors
+ * {@code PiMailDeliveryTest}'s harness).
  */
 class PiCancelNoticeTest {
 
     private static final String NOTICE_MARKER = "Your previous turn was stopped by the user";
+
+    @TempDir
+    Path tempDir;
 
     private RecordingEventListener events;
     private TestablePiAiProcessManager manager;
@@ -60,15 +66,19 @@ class PiCancelNoticeTest {
     @BeforeEach
     void setup() throws IOException {
         events = new RecordingEventListener();
-        workDir = Files.createTempDirectory("pi-cancel-notice-test").toFile();
-        capturedStdinFile = Files.createTempFile("pi-cancel-notice-test-stdin", ".jsonl").toFile();
+        workDir = tempDir.toFile();
+        capturedStdinFile = tempDir.resolve("pi-cancel-notice-test-stdin.jsonl").toFile();
         manager = new TestablePiAiProcessManager(events, capturedStdinFile);
         manager.setupForTest();
     }
 
     @AfterEach
-    void teardown() {
+    void teardown() throws Exception {
+        PiPersistentSession session = manager.launchedSession;
         manager.stop();
+        if (session != null) {
+            assertTrue(session.process().waitFor(10, TimeUnit.SECONDS), "fake process must exit before temporary files are removed");
+        }
     }
 
     private String capturedStdin() throws IOException {
@@ -95,7 +105,7 @@ class PiCancelNoticeTest {
         }, "second prompt written to pi's stdin");
         String stdin = capturedStdin();
         assertEquals(1, countOccurrences(stdin, NOTICE_MARKER),
-                "the notice must be prepended to the next turn exactly once");
+                     "the notice must be prepended to the next turn exactly once");
     }
 
     @Test
@@ -111,7 +121,7 @@ class PiCancelNoticeTest {
             }
         }, "prompt written to pi's stdin");
         assertFalse(capturedStdin().contains(NOTICE_MARKER),
-                "a turn with no preceding cancel must not carry the stopped-turn notice");
+                    "a turn with no preceding cancel must not carry the stopped-turn notice");
     }
 
     @Test
@@ -132,7 +142,7 @@ class PiCancelNoticeTest {
             }
         }, "second prompt written to pi's stdin");
         assertEquals(1, countOccurrences(capturedStdin(), NOTICE_MARKER),
-                "two cancels before the notice is consumed must still collapse into exactly one");
+                     "two cancels before the notice is consumed must still collapse into exactly one");
     }
 
     private static class RecordingEventListener implements AiProcessEventListener {
@@ -145,6 +155,7 @@ class PiCancelNoticeTest {
     static class TestablePiAiProcessManager extends PiAiProcessManager {
 
         private final File capturedStdinFile;
+        volatile PiPersistentSession launchedSession;
 
         TestablePiAiProcessManager(AiProcessEventListener listener, File capturedStdinFile) {
             super(listener);
@@ -167,8 +178,8 @@ class PiCancelNoticeTest {
             // Appends everything written to stdin to a file without ever echoing to stdout — avoids the spurious
             // future-completion race documented in PiAiProcessManagerStateTest's Testable subclass, while still
             // letting the test observe exactly which command frames (and message text) were sent.
-            return PiPersistentSession.launch(
-                    List.of("sh", "-c", "cat >> '" + capturedStdinFile.getAbsolutePath() + "'"),
+            return launchedSession = PiPersistentSession.launch(
+                    List.of("sh", "-c", "exec cat >> '" + capturedStdinFile.getAbsolutePath() + "'"),
                     workDir, stdoutLine, stderrLine);
         }
     }

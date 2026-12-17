@@ -3,6 +3,7 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.pi;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -39,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Threading/lifecycle behaviour of {@link PiAiProcessManager} against a real (but fake-command) {@link
@@ -49,6 +51,9 @@ import org.junit.jupiter.api.Test;
  * see the class's own javadoc on that seam.
  */
 class PiAiProcessManagerStateTest {
+
+    @TempDir
+    Path tempDir;
 
     private RecordingEventListener events;
     private TestablePiAiProcessManager manager;
@@ -68,7 +73,7 @@ class PiAiProcessManagerStateTest {
     void setup() throws IOException {
         events = new RecordingEventListener();
         manager = new TestablePiAiProcessManager(events);
-        workDir = Files.createTempDirectory("pi-test").toFile();
+        workDir = tempDir.toFile();
         manager.setupForTest();
     }
 

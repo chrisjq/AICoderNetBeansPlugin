@@ -1,17 +1,22 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.providers.netbeans;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.netbeans.api.project.Project;
 import org.openide.filesystems.FileObject;
 import org.openide.filesystems.FileUtil;
 import org.openide.util.Lookup;
 
 class DiagnosticsProviderTest {
+
+    @TempDir
+    Path tempDir;
 
     @Test
     void ownerNullReturnsMessage() {
@@ -22,7 +27,7 @@ class DiagnosticsProviderTest {
 
     @Test
     void ownerNotInOpenSetReturnsMessage() throws Exception {
-        File tempDir = File.createTempFile("test", "").getParentFile();
+        File tempDir = this.tempDir.toFile();
         FileObject fo = FileUtil.toFileObject(tempDir);
         Project owner = new TestProject(fo);
         Set<Project> openProjects = new HashSet<>();
@@ -34,7 +39,7 @@ class DiagnosticsProviderTest {
 
     @Test
     void ownerInOpenSetReturnsNull() throws Exception {
-        File tempDir = File.createTempFile("test", "").getParentFile();
+        File tempDir = this.tempDir.toFile();
         FileObject fo = FileUtil.toFileObject(tempDir);
         Project owner = new TestProject(fo);
         Set<Project> openProjects = new HashSet<>();

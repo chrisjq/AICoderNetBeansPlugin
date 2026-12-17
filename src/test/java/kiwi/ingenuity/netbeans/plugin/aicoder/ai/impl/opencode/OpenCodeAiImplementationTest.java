@@ -23,11 +23,23 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.opencode.settings.OpenCode
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.opencode.ui.OpenCodeAiInfoBarExtension;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.settings.AiSessionSettings;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // setModel must be session-scoped, not global.
 class OpenCodeAiImplementationTest {
+
+    @BeforeEach
+    void disableDiscovery() {
+        OpenCodeAiImplementation.discoveryDisabledForTests = true;
+    }
+
+    @AfterEach
+    void restoreDiscovery() {
+        OpenCodeAiImplementation.discoveryDisabledForTests = false;
+    }
 
     private static JsonArray configOptionsWithModel(String modelValue) {
         JsonObject opt = new JsonObject();
@@ -43,7 +55,7 @@ class OpenCodeAiImplementationTest {
     void setModel_updatesSessionSettings() {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-setmodel-1", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiProcessManager fakeManager = new OpenCodeAiProcessManager(e -> {
         }) {
@@ -73,7 +85,7 @@ class OpenCodeAiImplementationTest {
         impl.setModel("opencode/other-model");
 
         assertEquals("opencode/other-model", settings.model(),
-                "setModel must update the session settings");
+                     "setModel must update the session settings");
     }
 
     @Test
@@ -82,7 +94,7 @@ class OpenCodeAiImplementationTest {
 
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-setmodel-2", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiProcessManager fakeManager = new OpenCodeAiProcessManager(e -> {
         }) {
@@ -112,7 +124,7 @@ class OpenCodeAiImplementationTest {
         impl.setModel("opencode/new-model");
 
         assertEquals(globalBefore, OpenCodePluginSettings.getModel(),
-                "setModel must NOT write the global plugin default");
+                     "setModel must NOT write the global plugin default");
     }
 
     @Test
@@ -142,7 +154,7 @@ class OpenCodeAiImplementationTest {
 
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-setmodel-3", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiImplementation impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -190,7 +202,7 @@ class OpenCodeAiImplementationTest {
 
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-setmodel-4", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiImplementation impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -213,7 +225,7 @@ class OpenCodeAiImplementationTest {
     void setModel_withNoLiveSession_updatesSettingsAndDoesNotThrow() {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-setmodel-5", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiProcessManager fakeManager = new OpenCodeAiProcessManager(e -> {
         }) {
@@ -241,9 +253,9 @@ class OpenCodeAiImplementationTest {
         };
 
         assertDoesNotThrow(() -> impl.setModel("opencode/any-model"),
-                "setModel with no live session must not throw");
+                           "setModel with no live session must not throw");
         assertEquals("opencode/any-model", settings.model(),
-                "settings must still be updated even with no live session");
+                     "settings must still be updated even with no live session");
     }
 
     // ---- resolveStartupModel must use the session's chosen model, not the global default ----
@@ -255,7 +267,7 @@ class OpenCodeAiImplementationTest {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         settings.setModel("opencode/deepseek-v4-flash-free");
         AiSession session = new AiSession("s-swd-1", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiImplementation impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -265,8 +277,8 @@ class OpenCodeAiImplementationTest {
         };
 
         assertEquals("opencode/deepseek-v4-flash-free", impl.resolveStartupModel(null),
-                "startWithDiscovery(null) must fall back to the session's chosen model, "
-                + "not OpenCodePluginSettings.getModel() — this is the per-session-model bug");
+                     "startWithDiscovery(null) must fall back to the session's chosen model, "
+                     + "not OpenCodePluginSettings.getModel() — this is the per-session-model bug");
     }
 
     @Test
@@ -274,7 +286,7 @@ class OpenCodeAiImplementationTest {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         settings.setModel("opencode/deepseek-v4-flash-free");
         AiSession session = new AiSession("s-swd-2", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiImplementation impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -284,7 +296,7 @@ class OpenCodeAiImplementationTest {
         };
 
         assertEquals("opencode/explicit-override", impl.resolveStartupModel("opencode/explicit-override"),
-                "an explicit model argument must still win over the session setting");
+                     "an explicit model argument must still win over the session setting");
     }
 
     @Test
@@ -292,7 +304,7 @@ class OpenCodeAiImplementationTest {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         // settings.setModel(...) never called.
         AiSession session = new AiSession("s-swd-3", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         OpenCodeAiImplementation impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -302,7 +314,7 @@ class OpenCodeAiImplementationTest {
         };
 
         assertEquals(OpenCodePluginSettings.getModel(), impl.resolveStartupModel(null),
-                "with no session model and no explicit argument, the global default is still correct");
+                     "with no session model and no explicit argument, the global default is still correct");
     }
 
     @Test
@@ -313,7 +325,7 @@ class OpenCodeAiImplementationTest {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         settings.setAcpSessionId(acpId);
         AiSession session = new AiSession("s-resume-1", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         var impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -329,7 +341,7 @@ class OpenCodeAiImplementationTest {
         impl.resumeSession(pluginUuid);
 
         assertEquals(acpId, impl.exposedDelegate().pendingAcpResumeId,
-                "resumeSession(pluginUUID) must use the stored ACP id, not the plugin UUID");
+                     "resumeSession(pluginUUID) must use the stored ACP id, not the plugin UUID");
     }
 
     @Test
@@ -338,7 +350,7 @@ class OpenCodeAiImplementationTest {
 
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         AiSession session = new AiSession("s-resume-2", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         var impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -354,7 +366,7 @@ class OpenCodeAiImplementationTest {
         impl.resumeSession(pluginUuid);
 
         assertNull(impl.exposedDelegate().pendingAcpResumeId,
-                "resumeSession must not set pendingAcpResumeId when no ACP id is stored");
+                   "resumeSession must not set pendingAcpResumeId when no ACP id is stored");
     }
 
     @Test
@@ -367,7 +379,7 @@ class OpenCodeAiImplementationTest {
         OpenCodeSessionSettings settings = new OpenCodeSessionSettings();
         settings.setAcpSessionId(acpId);
         AiSession session = new AiSession("s-resume-3", "Test", null,
-                AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
+                                          AiTypeEnum.OPENCODE, null, settings, Instant.now(), Instant.now());
 
         var impl = new OpenCodeAiImplementation(e -> {
         }, null) {
@@ -383,14 +395,14 @@ class OpenCodeAiImplementationTest {
         // Simulate startAiProcess() -> afterStart() setting the ACP id
         impl.start("non-existent-opencode-executable", "model");
         assertEquals(acpId, impl.exposedDelegate().pendingAcpResumeId,
-                "after afterStart(), pendingAcpResumeId must be the stored ACP id");
+                     "after afterStart(), pendingAcpResumeId must be the stored ACP id");
 
         // Simulate AiTopComponent.loadHistory() calling resumeSession with the plugin UUID —
         // this is the bug path. Before the fix, this line overwrites pendingAcpResumeId.
         impl.resumeSession(pluginUuid);
 
         assertEquals(acpId, impl.exposedDelegate().pendingAcpResumeId,
-                "resumeSession(pluginUUID) must NOT overwrite the ACP id set by afterStart()");
+                     "resumeSession(pluginUUID) must NOT overwrite the ACP id set by afterStart()");
 
     }
 
@@ -420,7 +432,7 @@ class OpenCodeAiImplementationTest {
 
     private static AiSession sessionWith(OpenCodeSessionSettings settings, String id) {
         return new AiSession(id, "Test", null, AiTypeEnum.OPENCODE, null, settings,
-                Instant.now(), Instant.now());
+                             Instant.now(), Instant.now());
     }
 
     private static AiSessionHost hostFor(AtomicReference<AiSessionSettings> updated) {
@@ -456,7 +468,7 @@ class OpenCodeAiImplementationTest {
         AtomicReference<BarHarness> result = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             OpenCodeAiInfoBarExtension bar
-                                       = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, host);
+                    = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, host);
             JPanel panel = (JPanel) bar.createComponents().get(0);
             result.set(new BarHarness(bar, panel));
         });
@@ -516,7 +528,7 @@ class OpenCodeAiImplementationTest {
         // Production installs the bar before asynchronous startup invokes onStarted().
         SwingUtilities.invokeAndWait(() -> {
             OpenCodeAiInfoBarExtension bar
-                                       = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, host);
+                    = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, host);
             JPanel panel = (JPanel) bar.createComponents().get(0);
             harness.set(new BarHarness(bar, panel));
         });
@@ -524,7 +536,7 @@ class OpenCodeAiImplementationTest {
 
         assertEquals("beta", settings.model());
         assertSame(settings, updated.get(),
-                "an idle pick made before onStarted must still be persisted through the captured host");
+                   "an idle pick made before onStarted must still be persisted through the captured host");
     }
 
     @Test
@@ -570,7 +582,7 @@ class OpenCodeAiImplementationTest {
         assertTrue(OpenCodeAiImplementation.modelCatalog().beginRefresh(0));
         assertTrue(OpenCodeAiImplementation.modelCatalog().publish(List.of("event-a", "event-b")));
         assertEquals(List.of("event-a", "event-b"),
-                OpenCodeAiImplementation.modelCatalog().getCachedModels());
+                     OpenCodeAiImplementation.modelCatalog().getCachedModels());
     }
 
     @Test
@@ -622,12 +634,12 @@ class OpenCodeAiImplementationTest {
             OpenCodeAiImplementation.modelCatalog().publish(
                     List.of("handshake-first", "handshake-second", "handshake-discovered"));
             assertTrue(delivered.await(5, TimeUnit.SECONDS),
-                    "the handshake discovery must reach both open OpenCode bars through AiTypePropertyBus");
+                       "the handshake discovery must reach both open OpenCode bars through AiTypePropertyBus");
             SwingUtilities.invokeAndWait(() -> {
             });
 
             assertEquals("handshake-second", comboAt(secondBar.panel(), 0).getSelectedItem(),
-                    "a handshake in the first session must not reset the other idle session's real combo");
+                         "a handshake in the first session must not reset the other idle session's real combo");
         }
         finally {
             bus.removeListener(AiTypeEnum.OPENCODE, listener);
@@ -724,7 +736,7 @@ class OpenCodeAiImplementationTest {
         implementation.onStarted(hostFor(new AtomicReference<>()));
         SwingUtilities.invokeAndWait(() -> {
             OpenCodeAiInfoBarExtension bar
-                                       = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, hostFor(new AtomicReference<>()));
+                    = (OpenCodeAiInfoBarExtension) implementation.createInfoBarExtension(session, hostFor(new AtomicReference<>()));
             JPanel panel = (JPanel) bar.createComponents().get(0);
             ((javax.swing.JButton) bar.createComponents().get(2)).doClick();
             harness.set(new BarHarness(bar, panel));
@@ -772,9 +784,9 @@ class OpenCodeAiImplementationTest {
 
         assertEquals("build", settings.mode());
         assertTrue(events.stream().anyMatch(e -> e instanceof StatusEvent s
-                                                 && s.type() == StatusEventTypeEnum.INFO));
+                && s.type() == StatusEventTypeEnum.INFO));
         assertFalse(events.stream().anyMatch(e -> e instanceof StatusEvent s
-                                                  && s.type() == StatusEventTypeEnum.FAILED));
+                && s.type() == StatusEventTypeEnum.FAILED));
     }
 
     @Test
@@ -796,9 +808,9 @@ class OpenCodeAiImplementationTest {
                 .map(OpenCodeConfigOptionsEvent.class::cast)
                 .findFirst().orElseThrow();
         assertEquals("build", OpenCodeAiInfoBarExtension.parseConfigOptions(fallback.configOptions())
-                .stream().filter(spec -> "mode".equals(spec.id())).findFirst().orElseThrow().currentValue());
+                     .stream().filter(spec -> "mode".equals(spec.id())).findFirst().orElseThrow().currentValue());
         assertTrue(events.stream().anyMatch(e -> e instanceof StatusEvent s
-                                                 && s.type() == StatusEventTypeEnum.INFO));
+                && s.type() == StatusEventTypeEnum.INFO));
     }
 
     private static OpenCodeAiImplementation implementationUsing(RecordingManager manager, AiSession session) {

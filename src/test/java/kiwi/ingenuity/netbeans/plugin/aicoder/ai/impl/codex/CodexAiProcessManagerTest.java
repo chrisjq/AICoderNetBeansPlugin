@@ -8,8 +8,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -24,13 +26,22 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.codex.settings.CodexSessio
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.AiSession;
 import kiwi.ingenuity.netbeans.plugin.aicoder.ai.session.InterruptTypeEnum;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEvent;
+import kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener;
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.server.McpServerRegistry;
+import kiwi.ingenuity.netbeans.plugin.aicoder.utils.StatusMessageUtil;
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 class CodexAiProcessManagerTest {
+
+    @TempDir
+    Path tempDir;
+
+    private final List<TrackedCodexAiProcessManager> managers = new ArrayList<>();
 
     /**
      * Bind the MCP hook server on an ephemeral port instead of the configured one, as every other test that starts a
@@ -46,9 +57,25 @@ class CodexAiProcessManagerTest {
     }
 
     @AfterEach
-    void releaseMcpPort() {
-        McpServerRegistry.stopAll();
-        McpServerRegistry.portOverride = null;
+    void releaseMcpPort() throws InterruptedException {
+        try {
+            for (TrackedCodexAiProcessManager manager : managers) {
+                if (manager instanceof HeldHandshakeManager held) {
+                    held.release.countDown();
+                    if (held.exitCallbackGate != null) {
+                        held.exitCallbackGate.countDown();
+                    }
+                }
+                manager.stop();
+            }
+            for (TrackedCodexAiProcessManager manager : managers) {
+                manager.awaitStopped();
+            }
+        }
+        finally {
+            McpServerRegistry.stopAll();
+            McpServerRegistry.portOverride = null;
+        }
     }
 
     private static JsonObject json(String s) {
@@ -69,15 +96,18 @@ class CodexAiProcessManagerTest {
         }
     }
 
+    private static File tempFileIn(Path dir, String prefix, String suffix) throws IOException {
+        return Files.createFile(dir.resolve(prefix + Long.toHexString(System.nanoTime()) + suffix)).toFile();
+    }
+
     /**
      * A minimal real {@code sh} process speaking just enough of the handshake to satisfy {@code spawnAndHandshake}:
      * replies to {@code initialize} (id 1) then {@code thread/start} (id 2), then exits with {@code exitCode} —
      * simulating a crash immediately after a successful handshake. Ids are deterministic because each spawn gets a
      * fresh {@code CodexJsonRpcClient} whose id counter always starts at 1.
      */
-    private static File fakeCodexThatExitsAfterHandshake(int exitCode) throws IOException {
-        File script = File.createTempFile("fake-codex-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexThatExitsAfterHandshake(int exitCode) throws IOException {
+        File script = tempFileIn(tempDir, "fake-codex-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -100,14 +130,14 @@ class CodexAiProcessManagerTest {
     // "successful" body. ----
     /**
      * Handshake identical to {@link #fakeCodexThatExitsAfterHandshake} plus the reasoning-effort {@code model/list}
-     * probe (id 3, answered empty), then answers {@code turn/start} (id 4) so a turn is genuinely in flight,
-     * {@code touch}es {@code markerFile} the instant {@code turn/steer} (id 5) actually arrives — proving the request
-     * was sent, not just that no exception was thrown — then answers it with {@code steerResponseLine} and sleeps so
-     * the connection stays up for the rest of the test instead of triggering a crash/EXITED event.
+     * probe (id 3, answered empty), then answers {@code turn/start} (id 4) so a turn is genuinely in flight, records
+     * the request in {@code markerFile} when {@code turn/steer} or {@code turn/interrupt} (id 5) arrives — proving the
+     * request was sent, not just that no exception was thrown — then answers it with {@code steerResponseLine} and
+     * sleeps so the connection stays up for the rest of the test instead of triggering a crash/EXITED event.
      */
-    private static File fakeCodexHandshakeTurnThenSteer(File markerFile, String steerResponseLine) throws IOException {
-        File script = File.createTempFile("fake-codex-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexHandshakeTurnThenSteer(File markerFile, String steerResponseLine) throws IOException {
+        Files.deleteIfExists(markerFile.toPath());
+        File script = tempFileIn(markerFile.getParentFile().toPath(), "fake-codex-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -118,10 +148,10 @@ class CodexAiProcessManagerTest {
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"data\":[]}}\\n'\n"
                 + "read -r _req4\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"turn\":{\"id\":\"fake-turn-id\",\"items\":[],\"status\":\"inProgress\"}}}\\n'\n"
-                + "read -r _req5\n"
-                + "touch '" + markerFile.getAbsolutePath() + "'\n"
+                + "read -r _req5 || exit 0\n"
+                + "printf '%s\\n' \"$_req5\" > '" + markerFile.getAbsolutePath() + "'\n"
                 + "printf '" + steerResponseLine + "\\n'\n"
-                + "sleep 5\n";
+                + "exec sleep 5\n";
         Files.writeString(script.toPath(), body, StandardCharsets.UTF_8);
         script.setExecutable(true);
         return script;
@@ -132,9 +162,8 @@ class CodexAiProcessManagerTest {
      * probe (id 3, answered empty), but sleeps afterward instead of exiting — a real, connected, idle
      * (never-processing) session with no turn started, for testing the Mail-while-idle no-op path.
      */
-    private static File fakeCodexHandshakeThenSleep() throws IOException {
-        File script = File.createTempFile("fake-codex-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexHandshakeThenSleep() throws IOException {
+        File script = tempFileIn(tempDir, "fake-codex-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -386,7 +415,7 @@ class CodexAiProcessManagerTest {
     @Test
     void startFailsWhenExecutableMissing() {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
 
         manager.start("/definitely/not/a/real/codex/binary", "gpt-5.6-terra");
@@ -400,7 +429,7 @@ class CodexAiProcessManagerTest {
     @Test
     void startFailsWhenNoSessionConfigured() {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         // Deliberately no setCurrentSession() call.
 
         manager.start("/usr/bin/codex", "gpt-5.6-terra");
@@ -417,7 +446,7 @@ class CodexAiProcessManagerTest {
         CountDownLatch handshakeStarted = new CountDownLatch(1);
         CountDownLatch handshakeGate = new CountDownLatch(1);
 
-        CodexAiProcessManager manager = new CodexAiProcessManager(e -> {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(e -> {
         }) {
             @Override
             public synchronized void start(String executablePath, String model) {
@@ -447,7 +476,7 @@ class CodexAiProcessManagerTest {
     @Test
     void sendPromptWhenNotRunningIsRefusedWithInfoThenTurnCompleteOnceEach() {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         // running is false — never started.
         assertDoesNotThrow(() -> manager.sendPrompt("hello", new File(System.getProperty("java.io.tmpdir")), List.of()));
         assertEquals(2, events.size(), "a refusal is exactly INFO then TurnComplete: " + events);
@@ -460,7 +489,7 @@ class CodexAiProcessManagerTest {
     // ---- stop(): safe to call repeatedly / when never started ----
     @Test
     void stopIsSafeWhenNeverStarted() {
-        CodexAiProcessManager manager = new CodexAiProcessManager(e -> {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(e -> {
         });
         assertDoesNotThrow(manager::stop);
         assertFalse(manager.isRunning());
@@ -471,7 +500,7 @@ class CodexAiProcessManagerTest {
     @Test
     void interruptIsNoOpWhenNotProcessing() {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.interrupt(InterruptTypeEnum.Cancel);
         assertTrue(events.isEmpty(), "interrupt with nothing in flight must not fire any event");
     }
@@ -480,7 +509,7 @@ class CodexAiProcessManagerTest {
     void interruptMailIsNoOpWhenIdle() throws Exception {
         File script = fakeCodexHandshakeThenSleep();
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
         manager.start(script.getAbsolutePath(), "fake-model");
 
@@ -501,12 +530,11 @@ class CodexAiProcessManagerTest {
 
     @Test
     void interruptMailWhileProcessingAttemptsSteer() throws Exception {
-        File marker = File.createTempFile("codex-steer-marker-", "");
-        assertTrue(marker.delete());
+        File marker = tempFileIn(tempDir, "codex-steer-marker-", "");
         File script = fakeCodexHandshakeTurnThenSteer(marker,
                                                       "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"turnId\":\"fake-turn-id\"}}");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
         manager.start(script.getAbsolutePath(), "fake-model");
 
@@ -528,8 +556,7 @@ class CodexAiProcessManagerTest {
 
     @Test
     void interruptMailRefusedSteerDoesNotThrowOrCancelTheTurn() throws Exception {
-        File marker = File.createTempFile("codex-steer-marker-", "");
-        assertTrue(marker.delete());
+        File marker = tempFileIn(tempDir, "codex-steer-marker-", "");
         // ActiveTurnNotSteerable (or any other refusal) surfaces as a plain JSON-RPC
         // error — TurnSteerResponse has no error field of its own to carry it, and
         // CodexJsonRpcClient does not parse `error.data` at all, so every refusal
@@ -537,7 +564,7 @@ class CodexAiProcessManagerTest {
         File script = fakeCodexHandshakeTurnThenSteer(marker,
                                                       "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32000,\"message\":\"active turn not steerable\"}}");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
         manager.start(script.getAbsolutePath(), "fake-model");
 
@@ -558,10 +585,11 @@ class CodexAiProcessManagerTest {
 
     @Test
     void interruptCancelWhileProcessingIsUnchangedByTheMailSteerAddition() throws Exception {
+        File marker = tempFileIn(tempDir, "codex-interrupt-marker-", "");
         File script = fakeCodexHandshakeTurnThenSteer(
-                File.createTempFile("codex-unused-marker-", ""), "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}");
+                marker, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
         manager.start(script.getAbsolutePath(), "fake-model");
 
@@ -573,6 +601,14 @@ class CodexAiProcessManagerTest {
         awaitTrue(() -> events.stream().anyMatch(e -> e instanceof StatusEvent se && se.type() == StatusEventTypeEnum.STOPPED),
                   "Cancel must still fire STOPPED exactly as before this change");
         assertFalse(manager.isProcessing(), "Cancel must still clear processing immediately, unlike Mail");
+        awaitTrue(() -> {
+            try {
+                return Files.readString(marker.toPath()).contains("turn/interrupt");
+            }
+            catch (IOException ex) {
+                return false;
+            }
+        }, "the fake process to finish capturing turn/interrupt");
 
         manager.stop();
     }
@@ -582,7 +618,7 @@ class CodexAiProcessManagerTest {
     // "ses_"-style prefix to check, unlike OpenCode) ----
     @Test
     void resumeSessionIgnoresBlankIds() {
-        CodexAiProcessManager manager = new CodexAiProcessManager(e -> {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(e -> {
         });
         manager.resumeSession(null);
         manager.resumeSession("");
@@ -592,7 +628,7 @@ class CodexAiProcessManagerTest {
 
     @Test
     void resumeSessionStoresNonBlankId() {
-        CodexAiProcessManager manager = new CodexAiProcessManager(e -> {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(e -> {
         });
         manager.resumeSession("th_stored");
         assertEquals("th_stored", manager.pendingResumeThreadId);
@@ -605,7 +641,7 @@ class CodexAiProcessManagerTest {
         List<AiProcessEvent> events = new ArrayList<>();
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("low");
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
 
         manager.applyInitialEffortOption("gpt-5.6-terra", List.of("high", "medium"));
@@ -624,7 +660,7 @@ class CodexAiProcessManagerTest {
         List<AiProcessEvent> events = new ArrayList<>();
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("low");
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
 
         manager.applyInitialEffortOption("gpt-5.6-terra", List.of());
@@ -639,7 +675,7 @@ class CodexAiProcessManagerTest {
         List<AiProcessEvent> events = new ArrayList<>();
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("high");
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
 
         manager.applyInitialEffortOption("gpt-5.6-terra", List.of("high", "low"));
@@ -651,7 +687,7 @@ class CodexAiProcessManagerTest {
     @Test
     void applyInitialEffortOptionNoOpWhenEffortUnset() {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
 
         manager.applyInitialEffortOption("gpt-5.6-terra", List.of("high"));
@@ -663,8 +699,7 @@ class CodexAiProcessManagerTest {
     // CodexReasoningEffortEvent carrying the capability data and caches it ----
     @Test
     void handshakeProbesModelListAndFiresReasoningEffortEvent() throws Exception {
-        File script = File.createTempFile("fake-codex-reasoning-", ".sh");
-        script.deleteOnExit();
+        File script = tempFileIn(tempDir, "fake-codex-reasoning-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -678,7 +713,7 @@ class CodexAiProcessManagerTest {
         script.setExecutable(true);
 
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
         try {
             manager.start(script.getAbsolutePath(), "fake-model");
@@ -709,8 +744,7 @@ class CodexAiProcessManagerTest {
     // or the cleared value is lost on restart and the INFO repeats every session ----
     @Test
     void clearedEffortIsPersistedStateTheSessionEstablishedCallbackObserves() throws Exception {
-        File script = File.createTempFile("fake-codex-clear-persist-", ".sh");
-        script.deleteOnExit();
+        File script = tempFileIn(tempDir, "fake-codex-clear-persist-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -726,7 +760,7 @@ class CodexAiProcessManagerTest {
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("high");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
         List<String> persistedEffort = new ArrayList<>();
         manager.setOnSessionEstablished(() -> persistedEffort.add(settings.effort()));
@@ -754,8 +788,7 @@ class CodexAiProcessManagerTest {
     // A dedup flag, or a cleared-value loss, would change the count. ----
     @Test
     void repeatHandshakeFiresValidationInfoExactlyOnce() throws Exception {
-        File script = File.createTempFile("fake-codex-two-handshake-", ".sh");
-        script.deleteOnExit();
+        File script = tempFileIn(tempDir, "fake-codex-two-handshake-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -771,7 +804,7 @@ class CodexAiProcessManagerTest {
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("high");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
         try {
             manager.start(script.getAbsolutePath(), "fake-model");
@@ -795,10 +828,8 @@ class CodexAiProcessManagerTest {
     // ---- stored effort must reach the real turn/start request ----
     @Test
     void storedEffortFlowsIntoTheActualTurnStartRequest() throws Exception {
-        File marker = File.createTempFile("codex-effort-delivery-", ".txt");
-        marker.deleteOnExit();
-        File script = File.createTempFile("fake-codex-effort-delivery-", ".sh");
-        script.deleteOnExit();
+        File marker = tempFileIn(tempDir, "codex-effort-delivery-", ".txt");
+        File script = tempFileIn(tempDir, "fake-codex-effort-delivery-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -817,7 +848,7 @@ class CodexAiProcessManagerTest {
         CodexSessionSettings settings = new CodexSessionSettings();
         settings.setEffort("high");
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", settings));
         try {
             manager.start(script.getAbsolutePath(), "fake-model");
@@ -836,12 +867,12 @@ class CodexAiProcessManagerTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(30)
+    @Timeout(30)
     void spawnWithoutRegisteredRegistrarEmitsOneNoticeForNewAndResumedThreads() throws Exception {
-        String notice = kiwi.ingenuity.netbeans.plugin.aicoder.utils.StatusMessageUtil.formatMcpToolsUnavailable("Codex");
+        String notice = StatusMessageUtil.formatMcpToolsUnavailable("Codex");
         File script = fakeCodexHandshakeThenSleep();
 
-        for (String resumeId : java.util.Arrays.asList(null, "th_previous")) {
+        for (String resumeId : Arrays.asList(null, "th_previous")) {
             List<AiProcessEvent> events = new CopyOnWriteArrayList<>();
             TestableCodexAiProcessManager manager = new TestableCodexAiProcessManager(events::add);
             manager.setCurrentSession(newSession("notice-" + (resumeId == null ? "new" : "resume"),
@@ -863,7 +894,7 @@ class CodexAiProcessManagerTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(30)
+    @Timeout(30)
     void spawnWithRegisteredRegistrarDoesNotEmitUnavailableNotice() throws Exception {
         List<AiProcessEvent> events = new CopyOnWriteArrayList<>();
         TestableCodexAiProcessManager manager = new TestableCodexAiProcessManager(events::add);
@@ -871,7 +902,7 @@ class CodexAiProcessManagerTest {
         manager.start(fakeCodexHandshakeThenSleep().getAbsolutePath(), "fake-model");
         try {
             manager.spawnAndHandshake(new File(System.getProperty("java.io.tmpdir")));
-            String notice = kiwi.ingenuity.netbeans.plugin.aicoder.utils.StatusMessageUtil.formatMcpToolsUnavailable("Codex");
+            String notice = StatusMessageUtil.formatMcpToolsUnavailable("Codex");
             assertEquals(0, events.stream()
                          .filter(e -> e instanceof StatusEvent se && notice.equals(se.text()))
                          .count(), events.toString());
@@ -884,7 +915,7 @@ class CodexAiProcessManagerTest {
     // ---- isMcpActive: false until start() successfully registers a CodexAiMcpRegistrar ----
     @Test
     void isMcpActiveIsFalseBeforeStart() {
-        CodexAiProcessManager manager = new CodexAiProcessManager(e -> {
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(e -> {
         });
         assertFalse(manager.isMcpActive());
     }
@@ -958,7 +989,7 @@ class CodexAiProcessManagerTest {
     void processCrashAfterHandshakeReportsExitedAndClearsConnectionState() throws Exception {
         File script = fakeCodexThatExitsAfterHandshake(7);
         CopyOnWriteArrayList<AiProcessEvent> events = new CopyOnWriteArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
         manager.setCurrentSession(newSession("s1", new CodexSessionSettings()));
 
         manager.start(script.getAbsolutePath(), "fake-model");
@@ -1142,9 +1173,8 @@ class CodexAiProcessManagerTest {
      * Answers the handshake like {@link #fakeCodexThatExitsAfterHandshake}, then closes its stdout but keeps running —
      * Codex's output ends with no process exit to report it.
      */
-    private static File fakeCodexThatClosesOutputAfterHandshake() throws IOException {
-        File script = File.createTempFile("fake-codex-", ".sh");
-        script.deleteOnExit();
+    private File fakeCodexThatClosesOutputAfterHandshake() throws IOException {
+        File script = tempFileIn(tempDir, "fake-codex-", ".sh");
         String body = "#!/bin/sh\n"
                 + "read -r _req1\n"
                 + "printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\",\"codexHome\":\"/tmp\"}}\\n'\n"
@@ -1203,14 +1233,14 @@ class CodexAiProcessManagerTest {
      * Holds the FIRST handshake at the publish point until released, so a test can make an exit, a Stop or a restart
      * happen in exactly that window; later handshakes run straight through.
      */
-    private static final class HeldHandshakeManager extends CodexAiProcessManager {
+    private final class HeldHandshakeManager extends TrackedCodexAiProcessManager {
 
         final CountDownLatch held = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
         final List<CodexJsonRpcClient> clients = new CopyOnWriteArrayList<>();
         final List<Thread> threads = new CopyOnWriteArrayList<>();
 
-        HeldHandshakeManager(kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener l) {
+        HeldHandshakeManager(AiProcessEventListener l) {
             super(l);
         }
 
@@ -1266,6 +1296,71 @@ class CodexAiProcessManagerTest {
         }
     }
 
+    /**
+     * Closing the JSON-RPC pipe can release the fake shell's next read and let it write a marker before it exits.
+     * Retain process handles before stop clears them, and join handshake workers before JUnit removes the temp dir.
+     */
+    private class TrackedCodexAiProcessManager extends CodexAiProcessManager {
+
+        private final List<Process> processes = new CopyOnWriteArrayList<>();
+        private final List<Thread> handshakes = new CopyOnWriteArrayList<>();
+        private final Thread testThread = Thread.currentThread();
+
+        TrackedCodexAiProcessManager(AiProcessEventListener listener) {
+            super(listener);
+            managers.add(this);
+        }
+
+        private void rememberProcess() {
+            synchronized (this) {
+                if (currentProcess != null && !processes.contains(currentProcess)) {
+                    processes.add(currentProcess);
+                }
+            }
+        }
+
+        @Override
+        protected void spawnAndHandshake(File workDir) throws Exception {
+            if (Thread.currentThread() != testThread) {
+                handshakes.add(Thread.currentThread());
+            }
+            try {
+                super.spawnAndHandshake(workDir);
+            }
+            finally {
+                rememberProcess();
+            }
+        }
+
+        @Override
+        public void stop() {
+            rememberProcess();
+            super.stop();
+        }
+
+        @Override
+        void handleProcessExit(Process dead) {
+            if (!processes.contains(dead)) {
+                processes.add(dead);
+            }
+            super.handleProcessExit(dead);
+        }
+
+        void awaitStopped() throws InterruptedException {
+            for (Thread handshake : handshakes) {
+                handshake.join(10_000);
+                assertFalse(handshake.isAlive(), "the handshake must finish before temp-dir cleanup");
+            }
+            for (Process process : processes) {
+                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    assertTrue(process.waitFor(5, TimeUnit.SECONDS),
+                               "the fake Codex process must exit before temp-dir cleanup");
+                }
+            }
+        }
+    }
+
     private static long statusCount(List<AiProcessEvent> events, StatusEventTypeEnum type) {
         return events.stream().filter(e -> e instanceof StatusEvent se && se.type() == type).count();
     }
@@ -1288,7 +1383,7 @@ class CodexAiProcessManagerTest {
     @Test
     void handleProcessExitIgnoresStaleExitFromSupersededProcess() throws Exception {
         List<AiProcessEvent> events = new ArrayList<>();
-        CodexAiProcessManager manager = new CodexAiProcessManager(events::add);
+        CodexAiProcessManager manager = new TrackedCodexAiProcessManager(events::add);
 
         Process real = new ProcessBuilder("sh", "-c", "exit 3").start();
         real.waitFor(5, TimeUnit.SECONDS);
@@ -1318,9 +1413,9 @@ class CodexAiProcessManagerTest {
      * class cannot. Exists purely to simulate "a turn was in flight" / "the user pressed stop" without driving a real
      * handshake for tests that only care about {@code handleProcessExit}/{@code onHandlerDisconnected}'s own logic.
      */
-    private static final class TestableCodexAiProcessManager extends CodexAiProcessManager {
+    private final class TestableCodexAiProcessManager extends TrackedCodexAiProcessManager {
 
-        TestableCodexAiProcessManager(kiwi.ingenuity.netbeans.plugin.aicoder.process.events.AiProcessEventListener l) {
+        TestableCodexAiProcessManager(AiProcessEventListener l) {
             super(l);
         }
 

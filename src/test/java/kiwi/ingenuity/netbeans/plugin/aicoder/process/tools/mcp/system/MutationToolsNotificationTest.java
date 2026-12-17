@@ -1,6 +1,9 @@
 package kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.system;
 
 import com.google.gson.JsonObject;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,10 +31,14 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.McpToolInterface
 import kiwi.ingenuity.netbeans.plugin.aicoder.process.tools.mcp.ToolRequestArguments;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class MutationToolsNotificationTest {
 
     private static final String SESSION_ID = "test-session";
+
+    @TempDir
+    Path tempDir;
 
     private static McpHookServer allowAllServer() {
         McpHookServer server = new McpHookServer(0);
@@ -61,10 +68,9 @@ class MutationToolsNotificationTest {
         return new ToolRequestArguments(obj);
     }
 
-    private static java.io.File tempFile() throws Exception {
-        java.io.File f = java.io.File.createTempFile("aicoder-confirm-test-", ".txt");
-        f.deleteOnExit();
-        return f;
+    private File tempFile() throws Exception {
+        return Files.createFile(
+                tempDir.resolve("aicoder-confirm-test-" + Long.toHexString(System.nanoTime()) + ".txt")).toFile();
     }
 
     // ---- SystemNotificationEvent structural tests ----
@@ -154,12 +160,12 @@ class MutationToolsNotificationTest {
 
         assertTrue(result.contains("Access denied"), "should be access denied: " + result);
         assertTrue(nullIdSession.captured.isEmpty(),
-                "access denied must not emit any event");
+                   "access denied must not emit any event");
     }
 
     @Test
     void deleteFileFiresConfirmEventForExistingPath() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         DeleteFileTool tool = new DeleteFileTool(allowAllServer());
 
@@ -172,7 +178,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void deleteFileRejectedByUserDoesNotProceed() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         DeleteFileTool tool = new DeleteFileTool(allowAllServer());
 
@@ -187,7 +193,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void moveFileFiresConfirmEventForExistingSource() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         MoveFileTool tool = new MoveFileTool(allowAllServer());
 
@@ -200,7 +206,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void copyFileFiresConfirmEventForExistingSource() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         CopyFileTool tool = new CopyFileTool(allowAllServer());
 
@@ -225,7 +231,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void deleteFileTimeoutCompletesFutureAndReturnsRetryableMessage() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         // Listener captures the event but never completes the future (simulates no user response)
         StubSession session = new StubSession() {
             @Override
@@ -239,20 +245,20 @@ class MutationToolsNotificationTest {
         String result = tool.handle(deleteArgs(file.getAbsolutePath()), session);
 
         assertTrue(result.toLowerCase().contains("timed out"),
-                "timeout must return retryable message: " + result);
+                   "timeout must return retryable message: " + result);
         assertTrue(file.exists(), "timed-out delete must leave the file on disk");
         ConfirmEvent ce = (ConfirmEvent) session.captured.stream()
                 .filter(e -> e instanceof ConfirmEvent)
                 .findFirst().orElseThrow(() -> new AssertionError("ConfirmEvent not fired"));
         assertTrue(ce.response().isDone(),
-                "future must be completed after timeout so the UI can unblock");
+                   "future must be completed after timeout so the UI can unblock");
         assertFalse(ce.response().get().allow(),
-                "future must resolve to denied so UI posts no accepted message");
+                    "future must resolve to denied so UI posts no accepted message");
     }
 
     @Test
     void confirmEventForCopyIncludesTargetPath() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         CopyFileTool tool = new CopyFileTool(allowAllServer());
 
@@ -267,7 +273,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void confirmEventForMoveIncludesTargetPath() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         MoveFileTool tool = new MoveFileTool(allowAllServer());
 
@@ -282,7 +288,7 @@ class MutationToolsNotificationTest {
 
     @Test
     void confirmEventForDeleteHasNullTargetPath() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         ConfirmStubSession session = new ConfirmStubSession(PermissionDecision.denied(null));
         DeleteFileTool tool = new DeleteFileTool(allowAllServer());
 
@@ -300,7 +306,7 @@ class MutationToolsNotificationTest {
 
         StubSession() {
             super(new AiSession(SESSION_ID, "Test", null, null, null, null,
-                    Instant.EPOCH, Instant.EPOCH));
+                                Instant.EPOCH, Instant.EPOCH));
         }
 
         @Override
@@ -326,49 +332,52 @@ class MutationToolsNotificationTest {
 
     @Test
     void pendingDeleteFileConfirmationDoesNotBlockFileOrRefactorWork() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         BlockingConfirmSession session = new BlockingConfirmSession();
         DeleteFileTool tool = new DeleteFileTool(allowAllServer());
         tool.confirmTimeoutMillis = 5_000;
         assertPendingConfirmationDoesNotBlock(session, () -> tool.handle(
-                deleteArgs(file.getAbsolutePath()), session));
+                                              deleteArgs(file.getAbsolutePath()), session));
         assertTrue(file.exists(), "the denied pending delete must not remove the file");
     }
 
     @Test
     void pendingDeleteDirectoryConfirmationDoesNotBlockFileOrRefactorWork() throws Exception {
-        java.io.File directory = java.nio.file.Files.createTempDirectory("aicoder-delete-dir-").toFile();
+        File directory = Files.createDirectories(
+                tempDir.resolve("aicoder-delete-dir-" + Long.toHexString(System.nanoTime()))).toFile();
         BlockingConfirmSession session = new BlockingConfirmSession();
         DeleteDirectoryTool tool = new DeleteDirectoryTool(allowAllServer());
         tool.confirmTimeoutMillis = 5_000;
         assertPendingConfirmationDoesNotBlock(session, () -> tool.handle(
-                deleteArgs(directory.getAbsolutePath()), session));
+                                              deleteArgs(directory.getAbsolutePath()), session));
         assertTrue(directory.exists(), "the denied pending directory delete must not remove the directory");
     }
 
     @Test
     void pendingCopyFileConfirmationDoesNotBlockFileOrRefactorWork() throws Exception {
-        java.io.File file = tempFile();
-        java.io.File targetDir = java.nio.file.Files.createTempDirectory("aicoder-copy-target-").toFile();
+        File file = tempFile();
+        File targetDir = Files.createDirectories(
+                tempDir.resolve("aicoder-copy-target-" + Long.toHexString(System.nanoTime()))).toFile();
         BlockingConfirmSession session = new BlockingConfirmSession();
         CopyFileTool tool = new CopyFileTool(allowAllServer());
         tool.confirmTimeoutMillis = 5_000;
         assertPendingConfirmationDoesNotBlock(session, () -> {
-            try {
-                return tool.handle(copyArgs(file.getAbsolutePath(), targetDir.getAbsolutePath()), session);
-            }
-            catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
-                throw new RuntimeException(e);
-            }
-        });
-        assertFalse(new java.io.File(targetDir, file.getName()).exists(),
-                "the denied pending copy must not create a copy");
+                                          try {
+                                              return tool.handle(copyArgs(file.getAbsolutePath(), targetDir.getAbsolutePath()), session);
+                                          }
+                                          catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
+                                              throw new RuntimeException(e);
+                                          }
+                                      });
+        assertFalse(new File(targetDir, file.getName()).exists(),
+                    "the denied pending copy must not create a copy");
     }
 
     @Test
     void pendingCopyFileConfirmationThroughRealInvokeDoesNotBlockFileOrRefactorWork() throws Exception {
-        java.io.File file = tempFile();
-        java.io.File targetDir = java.nio.file.Files.createTempDirectory("aicoder-copy-target-invoke-").toFile();
+        File file = tempFile();
+        File targetDir = Files.createDirectories(
+                tempDir.resolve("aicoder-copy-target-invoke-" + Long.toHexString(System.nanoTime()))).toFile();
         BlockingConfirmSession session = new BlockingConfirmSession();
         CopyFileTool tool = new CopyFileTool(allowAllServer());
         tool.confirmTimeoutMillis = 5_000;
@@ -379,33 +388,33 @@ class MutationToolsNotificationTest {
         // requiresGlobalMutationLock()/usesOwnFileLocking() to decide whether the confirmation prompt
         // below runs under the exclusive gate or outside it entirely.
         assertPendingConfirmationDoesNotBlock(session, () -> {
-            try {
-                return McpToolInvoker.invoke(McpToolEnum.COPY_FILE, tool, invokeArgs, session);
-            }
-            catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
-                throw new RuntimeException(e);
-            }
-        });
-        assertFalse(new java.io.File(targetDir, file.getName()).exists(),
-                "the denied pending copy must not create a copy");
+                                          try {
+                                              return McpToolInvoker.invoke(McpToolEnum.COPY_FILE, tool, invokeArgs, session);
+                                          }
+                                          catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
+                                              throw new RuntimeException(e);
+                                          }
+                                      });
+        assertFalse(new File(targetDir, file.getName()).exists(),
+                    "the denied pending copy must not create a copy");
     }
 
     @Test
     void pendingDeleteFileConfirmationThroughRealInvokeDoesNotBlockFileOrRefactorWork() throws Exception {
-        java.io.File file = tempFile();
+        File file = tempFile();
         BlockingConfirmSession session = new BlockingConfirmSession();
         DeleteFileTool tool = new DeleteFileTool(allowAllServer());
         tool.confirmTimeoutMillis = 5_000;
         JsonObject invokeArgs = new JsonObject();
         invokeArgs.addProperty("filePath", file.getAbsolutePath());
         assertPendingConfirmationDoesNotBlock(session, () -> {
-            try {
-                return McpToolInvoker.invoke(McpToolEnum.DELETE_FILE, tool, invokeArgs, session);
-            }
-            catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
-                throw new RuntimeException(e);
-            }
-        });
+                                          try {
+                                              return McpToolInvoker.invoke(McpToolEnum.DELETE_FILE, tool, invokeArgs, session);
+                                          }
+                                          catch (kiwi.ingenuity.netbeans.plugin.aicoder.process.McpArgumentException e) {
+                                              throw new RuntimeException(e);
+                                          }
+                                      });
         assertTrue(file.exists(), "the denied pending delete must not remove the file");
     }
 

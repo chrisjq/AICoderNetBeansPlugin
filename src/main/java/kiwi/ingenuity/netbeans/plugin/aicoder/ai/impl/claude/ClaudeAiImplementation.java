@@ -80,6 +80,11 @@ public class ClaudeAiImplementation extends AiImplementation {
     private static volatile long learnedUsageIntervalMs = INITIAL_USAGE_INTERVAL_MS;
     private static long OFFSET_MS = 10000L;
 
+    /**
+     * Set by tests so that no real CLI is started.
+     */
+    public static volatile boolean discoveryDisabledForTests;
+
     public static AiModelCatalog modelCatalog() {
         return MODEL_CATALOG;
     }
@@ -90,6 +95,9 @@ public class ClaudeAiImplementation extends AiImplementation {
      * re-fetch models, and triggers usage fetch.
      */
     public static void onCredentialsChanged() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         synchronized (MODEL_LOCK) {
             modelDiscoveryRetries = 0;
         }
@@ -104,6 +112,9 @@ public class ClaudeAiImplementation extends AiImplementation {
      * {@link #registerLifecycleListeners}) and on credentials change.
      */
     public static void triggerModelDiscovery() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         AnthropicApiClient.refreshCredentialsState();
         if (!MODEL_CATALOG.beginRefresh()) {
             return;
@@ -153,6 +164,9 @@ public class ClaudeAiImplementation extends AiImplementation {
     }
 
     private static void fetchUsageAsync() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         long now = System.currentTimeMillis();
         if (shouldThrottleUsageFetch(now, lastUsageFetchAttemptMs, learnedUsageIntervalMs)) {
             return;

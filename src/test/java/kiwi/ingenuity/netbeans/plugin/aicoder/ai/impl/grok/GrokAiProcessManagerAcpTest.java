@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import kiwi.ingenuity.netbeans.plugin.aicoder.IsolatedFoldersTest;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginSettings;
 import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 import kiwi.ingenuity.netbeans.plugin.aicoder.StringConst;
@@ -50,7 +51,7 @@ import org.junit.jupiter.api.Timeout;
  * {@link AcpConnection} for wire-shape assertions that do not need a live process.
  */
 @Timeout(15)
-class GrokAiProcessManagerAcpTest {
+class GrokAiProcessManagerAcpTest extends IsolatedFoldersTest {
 
     private static final File WORK_DIR = new File(System.getProperty("java.io.tmpdir"));
 
@@ -895,9 +896,8 @@ class GrokAiProcessManagerAcpTest {
             manager.sendPrompt("hello", WORK_DIR, List.of());
             awaitTrue(() -> events.stream().anyMatch(e -> e instanceof TurnCompleteEvent), "the turn to complete");
 
-            String tmpDir = System.getProperty("java.io.tmpdir");
-            assertFalse(debugFile.getAbsolutePath().startsWith(tmpDir),
-                        "the debug file must never be under java.io.tmpdir: " + debugFile);
+            assertEquals(PluginUtil.getPluginConfigDir().resolve("grok").resolve("s1"),
+                         debugFile.toPath().getParent(), "the debug file belongs in the session config folder");
             assertTrue(debugFile.getParentFile().isDirectory(), "the session's own config dir must have been created");
 
             // The fake agent (a plain shell script) never actually writes the file Grok's real binary would;

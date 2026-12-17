@@ -36,6 +36,11 @@ public class GrokAiImplementation extends AiImplementation {
     // broadcast to every open session's dropdown via AiTypePropertyBus.
     private static final AiModelCatalog MODEL_CATALOG = new AiModelCatalog(AiTypeEnum.GROK);
 
+    /**
+     * Set by tests so that no real CLI is started.
+     */
+    public static volatile boolean discoveryDisabledForTests;
+
     public static AiModelCatalog modelCatalog() {
         return MODEL_CATALOG;
     }
@@ -46,6 +51,9 @@ public class GrokAiImplementation extends AiImplementation {
      * discovery already completed replays the cached list immediately.
      */
     public static void triggerModelDiscovery() {
+        if (discoveryDisabledForTests) {
+            return;
+        }
         if (!MODEL_CATALOG.beginRefresh()) {
             return;
         }

@@ -63,10 +63,27 @@ class ExternalToolAdapterTest {
         session = new FakeSession(SESSION_ID);
     }
 
+    /**
+     * Every pool a test gets from {@link #freshPool}. Pools that the adapter discards are shut down by the adapter, and
+     * shutting one down again is harmless.
+     */
+    private final List<ExecutorService> createdPools = new ArrayList<>();
+
     @AfterEach
     void tearDown() {
         releaseSlow.countDown();
         pool.shutdownNow();
+        createdPools.forEach(ExecutorService::shutdownNow);
+    }
+
+    /**
+     * A new pool for each call, as production makes. A pool that the adapter discards stays shut down, so a later call
+     * gets a working pool rather than a dead one.
+     */
+    private ExecutorService freshPool(int threads) {
+        ExecutorService fresh = Executors.newFixedThreadPool(threads);
+        createdPools.add(fresh);
+        return fresh;
     }
 
     @Test
@@ -460,7 +477,7 @@ class ExternalToolAdapterTest {
 
     @Test
     void resetAllSuspensionsClearsEverySuspendedToolAtOnce() {
-        ExternalToolAdapter quick = new ExternalToolAdapter(key -> pool, 750L, 750L);
+        ExternalToolAdapter quick = new ExternalToolAdapter(key -> freshPool(2), 750L, 750L);
         ExternalToolSpec write = writeTool(text("query", true));
         ExternalToolSpec read = readTool(text("query", true));
         ExternalToolDescriptor both = descriptorWithTools(write, read);
@@ -493,13 +510,8 @@ class ExternalToolAdapterTest {
     @Test
     void aHandlerThatIgnoresInterruptsKeepsItsThreadAndSuspendsThePluginUntilReset() {
         CountDownLatch release = new CountDownLatch(1);
-        List<ExecutorService> made = new ArrayList<>();
         try {
-            ExternalToolAdapter stuckAdapter = new ExternalToolAdapter(key -> {
-                ExecutorService fresh = Executors.newFixedThreadPool(2);
-                made.add(fresh);
-                return fresh;
-            }, 750L, 750L);
+            ExternalToolAdapter stuckAdapter = new ExternalToolAdapter(key -> freshPool(2), 750L, 750L);
             ExternalToolSpec tool = readTool(text("query", true));
             Function<String, String> ignoresInterrupts = r -> {
                 awaitUninterruptibly(release);
@@ -525,7 +537,6 @@ class ExternalToolAdapterTest {
         }
         finally {
             release.countDown();
-            made.forEach(ExecutorService::shutdownNow);
         }
     }
 
@@ -569,34 +580,29 @@ class ExternalToolAdapterTest {
         Map<String, ExecutorService> made = new HashMap<>();
         ExternalToolAdapter pooled = new ExternalToolAdapter(key -> {
             created.incrementAndGet();
-            ExecutorService fresh = Executors.newFixedThreadPool(1);
+            ExecutorService fresh = freshPool(1);
             made.put(key, fresh);
             return fresh;
         }, 2_000L, 2_000L);
         ExternalToolSpec tool = readTool(text("query", true));
         ExternalToolDescriptor plugA = descriptorWithId("a", tool);
         ExternalToolDescriptor plugB = descriptorWithId("b", tool);
-        try {
-            assertEquals("ok", pooled.call(server, session, "A", plugA, tool, args("query", "x"),
-                                           r -> "{\"text\":\"ok\"}", NO_ROOTS));
-            assertEquals("ok", pooled.call(server, session, "B", plugB, tool, args("query", "x"),
-                                           r -> "{\"text\":\"ok\"}", NO_ROOTS));
-            ExecutorService droppedBefore = made.get("b");
+        assertEquals("ok", pooled.call(server, session, "A", plugA, tool, args("query", "x"),
+                                       r -> "{\"text\":\"ok\"}", NO_ROOTS));
+        assertEquals("ok", pooled.call(server, session, "B", plugB, tool, args("query", "x"),
+                                       r -> "{\"text\":\"ok\"}", NO_ROOTS));
+        ExecutorService droppedBefore = made.get("b");
 
-            pooled.retainPools(Set.of("a"));
+        pooled.retainPools(Set.of("a"));
 
-            assertTrue(droppedBefore.isShutdown(), "the dropped plugin's pool is shut down");
-            assertFalse(made.get("a").isShutdown(), "the retained plugin's pool is kept");
-            assertEquals("ok", pooled.call(server, session, "A", plugA, tool, args("query", "x"),
-                                           r -> "{\"text\":\"ok\"}", NO_ROOTS));
-            assertEquals("ok", pooled.call(server, session, "B", plugB, tool, args("query", "x"),
-                                           r -> "{\"text\":\"ok\"}", NO_ROOTS));
-            assertEquals(3, created.get(), "a dropped plugin gets a fresh pool on its next call");
-            assertNotSame(droppedBefore, made.get("b"));
-        }
-        finally {
-            made.values().forEach(ExecutorService::shutdownNow);
-        }
+        assertTrue(droppedBefore.isShutdown(), "the dropped plugin's pool is shut down");
+        assertFalse(made.get("a").isShutdown(), "the retained plugin's pool is kept");
+        assertEquals("ok", pooled.call(server, session, "A", plugA, tool, args("query", "x"),
+                                       r -> "{\"text\":\"ok\"}", NO_ROOTS));
+        assertEquals("ok", pooled.call(server, session, "B", plugB, tool, args("query", "x"),
+                                       r -> "{\"text\":\"ok\"}", NO_ROOTS));
+        assertEquals(3, created.get(), "a dropped plugin gets a fresh pool on its next call");
+        assertNotSame(droppedBefore, made.get("b"));
     }
 
     @Test

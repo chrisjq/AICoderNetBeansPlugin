@@ -2,6 +2,8 @@ package kiwi.ingenuity.netbeans.plugin.aicoder.ai.impl.githubcopilot;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class GithubCopilotProcessManagerTest {
 
@@ -498,11 +501,14 @@ class GithubCopilotProcessManagerTest {
     }
 
     @Test
-    void runtimeErrorOnTurn_swallowsTheTrailingIdleSoTheTabIsNotReGreened() throws Exception {
+    void runtimeErrorOnTurn_swallowsTheTrailingIdleSoTheTabIsNotReGreened(@TempDir Path dir) throws Exception {
         // Fix #2: after handleRuntimeError closes a running turn as FAILED, the SDK still emits that turn's
         // session.idle; surfacing it would re-green the tab (and unlock a new turn the user has since sent).
         List<AiProcessEvent> events = new ArrayList<>();
         GithubCopilotProcessManager mgr = new GithubCopilotProcessManager(events::add);
+        Path refusedCli = dir.resolve("copilot");
+        Files.writeString(refusedCli, "");
+        set(mgr, "executablePath", refusedCli.toString());
         set(mgr, "processing", true);
         AiProcessEventListener wire = mgr.createTurnAwareListener();
 

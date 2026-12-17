@@ -14,8 +14,12 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PiPersistentSessionTest {
+
+    @TempDir
+    Path tempDir;
 
     private static boolean awaitTrue(BooleanSupplier cond, long seconds) throws InterruptedException {
         long deadline = System.nanoTime() + seconds * 1_000_000_000L;
@@ -58,7 +62,7 @@ class PiPersistentSessionTest {
 
     @Test
     void launch_setsWorkingDirectoryCapturesStderrAndCorrelatesResponses() throws Exception {
-        Path dir = Files.createTempDirectory("pi-session-test-");
+        Path dir = Files.createTempDirectory(tempDir, "pi-session-test-");
         String script = """
             printf '%s\\n' '{"type":"cwd","cwd":"'"$PWD"'"}'
             printf '%s\\n' 'SOME STDERR MESSAGE' >&2

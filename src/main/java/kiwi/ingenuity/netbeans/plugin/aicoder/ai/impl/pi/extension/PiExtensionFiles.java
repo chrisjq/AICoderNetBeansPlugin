@@ -18,7 +18,17 @@ import kiwi.ingenuity.netbeans.plugin.aicoder.PluginUtil;
 public final class PiExtensionFiles {
 
     private static final Logger LOG = Logger.getLogger(PiExtensionFiles.class.getName());
+    private static volatile Path testRoot;
     private static final String SUBDIR = "pi";
+
+    static void setTestRoot(Path root) {
+        testRoot = root;
+    }
+
+    private static Path extensionDirectory() throws IOException {
+        Path root = testRoot;
+        return root != null ? root : PluginUtil.getPluginConfigDir().resolve(SUBDIR).resolve(EXTENSIONS_SUBDIR);
+    }
     private static final String EXTENSIONS_SUBDIR = "extensions";
     private static final String FILE_PREFIX = "aicoder-pi-";
     private static final String FILE_SUFFIX = ".ts";
@@ -27,7 +37,7 @@ public final class PiExtensionFiles {
      * The extension directory, creating it if absent.
      */
     public static Path directory() throws IOException {
-        return Files.createDirectories(PluginUtil.getPluginConfigDir().resolve(SUBDIR).resolve(EXTENSIONS_SUBDIR));
+        return Files.createDirectories(extensionDirectory());
     }
 
     /**
@@ -51,7 +61,7 @@ public final class PiExtensionFiles {
             return;
         }
         try {
-            Path dir = PluginUtil.getPluginConfigDir().resolve(SUBDIR).resolve(EXTENSIONS_SUBDIR);
+            Path dir = extensionDirectory();
             Files.deleteIfExists(dir.resolve(fileName(sessionId)));
         }
         catch (IOException e) {
@@ -93,7 +103,7 @@ public final class PiExtensionFiles {
 
     private static void deleteEveryFileQuietly() {
         try {
-            Path dir = PluginUtil.getPluginConfigDir().resolve(SUBDIR).resolve(EXTENSIONS_SUBDIR);
+            Path dir = extensionDirectory();
             if (!Files.isDirectory(dir)) {
                 return;
             }
