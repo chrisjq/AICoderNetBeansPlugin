@@ -270,14 +270,6 @@ public class OpenCodeAiProcessManager extends AbstractAcpProcessManager {
             return;
         }
         sessionId = currentSession.id();
-        // Opt-in hardening (off by default): pin experimental.mcp_timeout into
-        // the user's global OpenCode config so long MCP tool calls survive
-        // OpenCode's short default. Invasive enough to stay behind a flag — it
-        // persists outside the IDE and applies to every server, not just ours.
-        // See OpenCodeMcpTimeoutPinner.
-        if (OpenCodeMcpTimeoutPinner.PIN_MCP_TIMEOUT) {
-            OpenCodeMcpTimeoutPinner.applyMcpTimeoutPin();
-        }
         // MCP registration: start the shared HTTP server. Degrade gracefully on failure.
         OpenCodeAiMcpRegistrar reg = new OpenCodeAiMcpRegistrar(sessionId);
         try {

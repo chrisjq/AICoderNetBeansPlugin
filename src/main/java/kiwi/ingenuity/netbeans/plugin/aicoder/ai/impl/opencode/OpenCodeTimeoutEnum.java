@@ -36,15 +36,7 @@ public enum OpenCodeTimeoutEnum {
      * It must NOT be short: timing out closes the connection, and a severed connection may discard a steer the agent
      * had already accepted — which is exactly what a 5 s bound appeared to do.
      */
-    STEER_DELIVERY_MILLIS(300_000L, Kind.OPERATION),
-    /**
-     * Per-MCP-request bound handed to OpenCode as {@code experimental.mcp_timeout}. Derived from
-     * {@link TimeoutEnum#MUTATION_LOCK_WAIT_MILLIS} rather than given its own number: an MCP tool call may sit behind
-     * the plugin's mutation lock, so a bound shorter than that ceiling would abort work that was merely queued and
-     * about to run. Every other backend routes the same shared value through its own enum this way — see
-     * {@code ClaudeTimeoutEnum}, {@code GrokTimeoutEnum}, {@code CodexTimeoutEnum}, {@code GithubCopilotTimeoutEnum}.
-     */
-    MCP_TOOL_TIMEOUT_MILLIS(TimeoutEnum.MUTATION_LOCK_WAIT_MILLIS, Kind.OPERATION);
+    STEER_DELIVERY_MILLIS(300_000L, Kind.OPERATION);
 
     private final long millis;
     private final Kind kind;
